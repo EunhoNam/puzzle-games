@@ -42,6 +42,7 @@
 </div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const SHUFFLE = { 3: 100, 4: 250, 5: 500 };
@@ -131,7 +132,9 @@ function tryMove(r, c) {
   if (isSolved(board)) {
     done = true;
     setStatus(`🎉 완성! ${moves}번 만에 성공했어요!`, "ok");
+    GameAudio.play("win");
   } else {
+    GameAudio.play("tap");
     updateStatus();
   }
 }
@@ -178,6 +181,7 @@ function setStatus(text, cls) {
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

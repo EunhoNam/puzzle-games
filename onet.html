@@ -54,6 +54,7 @@
 </div>
 <div class="board-wrap"><div id="holder"><canvas id="overlay"></canvas><div id="board"></div></div></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 // 난이도: [행, 열]
@@ -277,6 +278,7 @@ function onTap(r, c, el) {
   if (!sel) {
     sel = [r, c];
     el.classList.add("sel");
+    GameAudio.play("tap");
     return;
   }
 
@@ -292,6 +294,7 @@ function onTap(r, c, el) {
     first.classList.add("flash");
     el.classList.add("flash");
     drawPath(path, true);
+    GameAudio.play("match");
     setTimeout(() => {
       grid[r1][c1] = null;
       grid[r][c] = null;
@@ -303,8 +306,10 @@ function onTap(r, c, el) {
       clearOverlay();
       remaining--;
       busy = false;
-      if (remaining === 0) setStatus("🎉 완성! 다 연결했어요!", "ok");
-      else {
+      if (remaining === 0) {
+        setStatus("🎉 완성! 다 연결했어요!", "ok");
+        GameAudio.play("win");
+      } else {
         setStatus(`남은 쌍 ${remaining}개`, "");
         reshuffleIfStuck();
       }
@@ -317,6 +322,7 @@ function onTap(r, c, el) {
     first.classList.add("bad");
     el.classList.add("bad");
     drawPath([[r1, c1], [r, c]], false);
+    GameAudio.play("bad");
     const why = grid[r1][c1] === grid[r][c]
       ? "길이 막혀 있어요!" : "서로 다른 그림이에요!";
     setStatus(`❌ ${why}`, "bad");
@@ -346,6 +352,7 @@ document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("hint").addEventListener("click", showHint);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

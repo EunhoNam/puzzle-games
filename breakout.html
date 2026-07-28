@@ -38,6 +38,7 @@
 </div>
 <div class="board-wrap"><canvas id="canvas"></canvas></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const BRICK_ROWS = 5, BRICK_COLS = 8;
@@ -129,6 +130,7 @@ function tick(t) {
       ball.vx = ball.speed * Math.sin(ang);
       ball.vy = -Math.abs(ball.speed * Math.cos(ang));
       ball.y = py - ball.r;
+      GameAudio.play("bounce");
     }
 
     // 벽돌
@@ -138,6 +140,7 @@ function tick(t) {
           ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
         b.alive = false;
         score += 10;
+        GameAudio.play("brick");
         // 어느 면에 맞았는지에 따라 반사
         const fromLeft = Math.abs(ball.x - b.x), fromRight = Math.abs(ball.x - (b.x + b.w));
         const fromTop = Math.abs(ball.y - b.y), fromBot = Math.abs(ball.y - (b.y + b.h));
@@ -154,6 +157,7 @@ function tick(t) {
       stage++;
       updateHud();
       setStatus(`🎉 ${stage - 1}단계 클리어! 공이 더 빨라져요!`, "ok");
+      GameAudio.play("win");
       buildStage();
       resetBall();
     }
@@ -165,8 +169,10 @@ function tick(t) {
       if (lives <= 0) {
         over = true;
         setStatus(`😢 게임 오버 — 최종 ${score}점! 새 게임으로 다시!`, "bad");
+        GameAudio.play("die");
       } else {
         setStatus("공을 놓쳤어요! 탭해서 다시 발사!", "bad");
+        GameAudio.play("bad");
         resetBall();
       }
     }
@@ -227,6 +233,7 @@ document.addEventListener("keydown", (e) => {
 
 document.getElementById("new").addEventListener("click", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

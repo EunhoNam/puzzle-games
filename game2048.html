@@ -59,6 +59,7 @@
 </div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 // 타일 색 (다크 톤)
@@ -128,6 +129,7 @@ function slideLine(line) {
 function move(dir) {
   if (over) return;
   let movedAny = false;
+  let gainedAny = 0;
   for (let i = 0; i < n; i++) {
     let line;
     if (dir < 2) line = board[i].slice();
@@ -138,9 +140,11 @@ function move(dir) {
     if (dir < 2) board[i] = out;
     else out.forEach((v, r) => { board[r][i] = v; });
     score += gained;
+    gainedAny += gained;
     movedAny = movedAny || moved;
   }
   if (!movedAny) return;
+  GameAudio.play(gainedAny ? "merge" : "move");
   addTile();
   if (score > best) {
     best = score;
@@ -152,9 +156,11 @@ function move(dir) {
   if (!won && max >= target) {
     won = true;
     setStatus(`🎉 ${target} 달성! 계속 도전해도 좋아요!`, "ok");
+    GameAudio.play("win");
   } else if (!canMove()) {
     over = true;
     setStatus(`더 움직일 수 없어요 — 최종 ${score}점! 새 게임을 눌러요`, "bad");
+    GameAudio.play("die");
   }
 }
 
@@ -226,6 +232,7 @@ boardEl.addEventListener("touchend", (e) => {
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

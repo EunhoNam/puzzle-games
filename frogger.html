@@ -43,6 +43,7 @@
   <button class="right">▶</button>
 </div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const COLS = 9, ROWS = 9;
@@ -159,9 +160,11 @@ function die() {
   if (lives <= 0) {
     over = true;
     setStatus(`😢 게임 오버 — ${score}번 건넜어요! 새 게임으로 다시!`, "bad");
+    GameAudio.play("die");
     draw();
   } else {
     setStatus("앗! 다시 출발!", "bad");
+    GameAudio.play("bad");
     setTimeout(() => { if (!over) { resetFrog(); setStatus("", ""); } }, 700);
   }
 }
@@ -172,11 +175,13 @@ function moveFrog(dr, dc) {
   if (nr < 0 || nr >= ROWS) return;
   frog.row = nr;
   frog.x = Math.max(cell / 2, Math.min(W - cell / 2, frog.x + dc * cell));
+  GameAudio.play("jump");
   if (nr === 0) {
     score++;
     speedMul *= 1.12;
     updateHud();
     setStatus(`🎉 건넜다! (${score}번째)`, "ok");
+    GameAudio.play("ok");
     setTimeout(() => { if (!over) resetFrog(); }, 500);
     dead = true; // 잠깐 조작 잠금 (충돌 방지)
   }
@@ -285,6 +290,7 @@ canvas.addEventListener("touchend", (e) => {
 
 document.getElementById("new").addEventListener("click", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

@@ -45,6 +45,7 @@
 <div id="progress"></div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const ROUNDS = 10;
@@ -102,13 +103,16 @@ function onTap(i, el) {
       const sec = ((Date.now() - startTime) / 1000).toFixed(1);
       setStatus(`🎉 완성! ${ROUNDS}라운드를 ${sec}초 만에!`, "ok");
       document.getElementById("progress").textContent = "";
+      GameAudio.play("win");
     } else {
+      GameAudio.play("ok");
       setTimeout(nextRound, 450);
     }
   } else {
     el.classList.remove("wrong");
     void el.offsetWidth; // 애니메이션 재시작
     el.classList.add("wrong");
+    GameAudio.play("bad");
   }
 }
 
@@ -121,6 +125,7 @@ function setStatus(text, cls) {
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

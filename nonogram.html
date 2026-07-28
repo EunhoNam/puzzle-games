@@ -51,6 +51,7 @@
   <button id="modeX">✕ 표시</button>
 </div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const CELL_BG = "#2b2b2b", FILL = "#4a9eff", DONE_FILL = "#5cb85c",
@@ -192,9 +193,11 @@ canvas.addEventListener("click", (e) => {
   const c = Math.floor((x - leftW) / cell), r = Math.floor((y - topH) / cell);
   if (r < 0 || r >= n || c < 0 || c >= n) return;
   grid[r][c] = grid[r][c] === mode ? 0 : mode;
+  GameAudio.play("tap");
   if (checkWin()) {
     done = true;
     setStatus("🎉 완성! 그림을 다 찾았어요!", "ok");
+    GameAudio.play("win");
   }
   redraw();
 });
@@ -216,6 +219,7 @@ document.getElementById("modeX").addEventListener("click", () => setMode(2));
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

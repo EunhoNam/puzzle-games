@@ -37,6 +37,7 @@
   <button class="right">▶</button>
 </div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 const BG = "#1e1e1e", WALL = "#888888", PLAYER = "#4a9eff",
@@ -162,8 +163,10 @@ function move(d) {
   if (pos[0] === n - 1 && pos[1] === n - 1) {
     done = true;
     setStatus(`🎉 도착! ${steps}걸음 만에 성공했어요!`, "ok");
+    GameAudio.play("win");
   } else {
     setStatus(`${steps}걸음`, "");
+    GameAudio.play("move");
   }
 }
 
@@ -203,6 +206,7 @@ canvas.addEventListener("touchend", (e) => {
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

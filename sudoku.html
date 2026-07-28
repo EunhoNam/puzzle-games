@@ -71,6 +71,7 @@
 <div class="board-wrap"><div id="board"></div></div>
 <div id="numpad"></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 // 난이도: [박스 행수, 박스 열수, 지울 비율]
@@ -224,6 +225,7 @@ function input(v) {
   const div = document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
   div.textContent = v || "";
   div.classList.remove("ok", "bad");
+  GameAudio.play("tap");
 }
 
 function checkAnswer() {
@@ -235,9 +237,16 @@ function checkAnswer() {
     if (user[r][c] === solution[r][c]) div.classList.add("ok");
     else { div.classList.add("bad"); wrong++; }
   });
-  if (!wrong && !empty) setStatus("🎉 완성! 모두 정답입니다!", "ok");
-  else if (!wrong) setStatus(`지금까지 모두 정답! 남은 칸 ${empty}개`, "ok");
-  else setStatus(`틀린 칸 ${wrong}개, 빈 칸 ${empty}개`, "bad");
+  if (!wrong && !empty) {
+    setStatus("🎉 완성! 모두 정답입니다!", "ok");
+    GameAudio.play("win");
+  } else if (!wrong) {
+    setStatus(`지금까지 모두 정답! 남은 칸 ${empty}개`, "ok");
+    GameAudio.play("ok");
+  } else {
+    setStatus(`틀린 칸 ${wrong}개, 빈 칸 ${empty}개`, "bad");
+    GameAudio.play("bad");
+  }
 }
 
 function setStatus(text, cls) {
@@ -250,6 +259,7 @@ document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("check").addEventListener("click", checkAnswer);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

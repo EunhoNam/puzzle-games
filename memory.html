@@ -43,6 +43,7 @@
 </div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script src="audio.js"></script>
 <script>
 "use strict";
 // 난이도: [행, 열]
@@ -112,6 +113,7 @@ function hide(i) {
 function onClick(i, btn) {
   if (lock || state[i] !== "hidden") return;
   reveal(i, btn);
+  GameAudio.play("tap");
   if (first === null) { first = i; return; }
 
   const a = first, b = i;
@@ -123,11 +125,16 @@ function onClick(i, btn) {
       document.getElementById("board").children[p].classList.add("matched");
     }
     matched++;
-    if (matched === pairs)
+    if (matched === pairs) {
       setStatus(`🎉 완성! ${tries}번 만에 다 맞췄어요!`, "ok");
-    else updateStatus();
+      GameAudio.play("win");
+    } else {
+      GameAudio.play("match");
+      updateStatus();
+    }
   } else {
     lock = true;
+    GameAudio.play("bad");
     updateStatus();
     pending = setTimeout(() => {
       hide(a); hide(b);
@@ -150,6 +157,7 @@ function setStatus(text, cls) {
 document.getElementById("new").addEventListener("click", newGame);
 document.getElementById("level").addEventListener("change", newGame);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
 newGame();
 </script>
 </body>

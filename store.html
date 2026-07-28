@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>편의점 타이쿤</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  body { user-select: none; }
+  /* 시작 화면 */
+  #startOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 20, 20, 0.96);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 20px;
+  }
+  #startOverlay h2 { font-size: 26px; }
+  #startOverlay .sub { color: #9a9a9a; font-size: 14px; margin-bottom: 8px; }
+  .diffBtn {
+    width: min(320px, 86vw);
+    border: none;
+    border-radius: 16px;
+    padding: 16px;
+    font-family: inherit;
+    color: #fff;
+    text-align: left;
+    font-size: 15px;
+  }
+  .diffBtn b { font-size: 19px; display: block; margin-bottom: 4px; }
+  .diffBtn small { opacity: 0.85; font-weight: 400; }
+  .diffBtn.easy { background: #2e7d32; }
+  .diffBtn.hard { background: #b3541e; }
+  .diffBtn.resume { background: #2f5db3; }
+
+  /* 가게 장면 */
+  #scene {
+    position: relative;
+    width: 100%;
+    max-width: 560px;
+    height: 150px;
+    background: linear-gradient(#243244 0 62%, #3a3f46 62% 70%, #2b2f35 70%);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  #scene .sign {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1db954;
+    color: #08321a;
+    font-weight: 800;
+    font-size: 13px;
+    padding: 4px 14px;
+    border-radius: 8px;
+    white-space: nowrap;
+  }
+  #scene .shelfArt {
+    position: absolute;
+    top: 38px;
+    left: 10px;
+    font-size: 21px;
+    letter-spacing: 3px;
+    opacity: 0.95;
+  }
+  #clerk {
+    position: absolute;
+    right: 14px;
+    bottom: 26px;
+    font-size: 34px;
+    transition: transform 0.15s;
+  }
+  #clerk .desk {
+    position: absolute;
+    left: -10px;
+    bottom: -12px;
+    width: 54px;
+    height: 14px;
+    background: #6b4f2e;
+    border-radius: 4px;
+  }
+  .cust {
+    position: absolute;
+    bottom: 18px;
+    font-size: 32px;
+    transition: left 1.1s ease-in-out, opacity 0.5s;
+    will-change: left;
+  }
+  .cust .bubble {
+    position: absolute;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #fff;
+    color: #222;
+    font-size: 15px;
+    padding: 3px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .cust .bubble::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-left: -4px;
+    border: 4px solid transparent;
+    border-top-color: #fff;
+  }
+  .cust.happy { animation: hop 0.4s; }
+  @keyframes hop { 50% { transform: translateY(-12px); } }
+  .cust.sadgo { filter: grayscale(0.7); }
+  .float {
+    position: absolute;
+    font-size: 14px;
+    font-weight: 800;
+    color: #ffd54a;
+    animation: rise 1.1s forwards;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  @keyframes rise { to { transform: translateY(-38px); opacity: 0; } }
+
+  /* HUD */
+  #hud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+    max-width: 560px;
+    padding: 8px 0 4px;
+    font-size: 14px;
+  }
+  #hud span {
+    background: var(--cell);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  #hud b { color: #ffd54a; }
+
+  section { width: 100%; max-width: 560px; padding: 4px 0; }
+  section h3 { font-size: 15px; color: #9a9a9a; padding: 6px 2px; }
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .card {
+    background: var(--cell);
+    border-radius: 12px;
+    padding: 10px;
+    font-size: 13px;
+    position: relative;
+  }
+  .card .top { display: flex; align-items: center; gap: 6px; }
+  .card .em { font-size: 26px; }
+  .card .nm { font-weight: 700; font-size: 14px; }
+  .card .info { color: #9a9a9a; padding: 4px 0; }
+  .card button {
+    width: 100%;
+    border: none;
+    border-radius: 8px;
+    background: #2f5db3;
+    color: #fff;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+  .card button:active { filter: brightness(1.2); }
+  .card button:disabled { background: #3a3a3a; color: #777; }
+  .card.locked { opacity: 0.55; }
+  .card .stockbar {
+    height: 6px;
+    background: #1a1a1a;
+    border-radius: 3px;
+    margin: 2px 0 8px;
+    overflow: hidden;
+  }
+  .card .stockbar i {
+    display: block;
+    height: 100%;
+    background: #5cb85c;
+    border-radius: 3px;
+  }
+  .price-adj {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-bottom: 6px;
+  }
+  .price-adj button { width: 30px; padding: 4px 0; background: #3a3a3a; }
+  .up .card button { background: #7b4fa3; }
+  #msg {
+    min-height: 20px;
+    font-size: 13.5px;
+    color: #9ecbff;
+    text-align: center;
+    padding: 6px 0 20px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>편의점 타이쿤</h1>
+</header>
+<div class="controls">
+  <span id="diffLabel" style="color:#9a9a9a;font-size:14px"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="reset">처음부터</button>
+</div>
+<div class="board-wrap"><div id="scene">
+  <div class="sign">🏪 24시 콩알 편의점</div>
+  <div class="shelfArt">🍙🥛🍪🥤🍜</div>
+  <div id="clerk"><div class="desk"></div>🧑‍💼</div>
+</div></div>
+<div class="board-wrap"><div id="hud">
+  <span>💰 <b id="money">0</b>원</span>
+  <span>📅 <span id="day">1</span>일차</span>
+  <span>😊 <span id="served">0</span>명</span>
+  <span>😢 <span id="missed">0</span>명</span>
+</div></div>
+<div class="board-wrap"><section>
+  <h3>📦 상품 진열대 — 눌러서 재고 채우기</h3>
+  <div class="grid2" id="shelf"></div>
+</section></div>
+<div class="board-wrap"><section class="up">
+  <h3>⬆️ 가게 업그레이드</h3>
+  <div class="grid2" id="ups"></div>
+</section></div>
+<div id="msg"></div>
+
+<div id="startOverlay">
+  <h2>🏪 편의점 타이쿤</h2>
+  <div class="sub">나만의 편의점을 키워보세요!</div>
+  <div id="startBtns"></div>
+</div>
+
+<script src="audio.js"></script>
+<script>
+"use strict";
+const fmt = (n) => Math.floor(n).toLocaleString("ko-KR");
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+const PRODUCTS = [
+  { e: "🍙", n: "삼각김밥", cost: 500 },
+  { e: "🥛", n: "우유", cost: 600 },
+  { e: "🍪", n: "과자", cost: 700 },
+  { e: "🥤", n: "음료수", cost: 800 },
+  { e: "🍜", n: "컵라면", cost: 900 },
+  { e: "🍦", n: "아이스크림", cost: 1100 },
+  { e: "☕", n: "커피", cost: 1300 },
+  { e: "🥪", n: "샌드위치", cost: 1600 },
+  { e: "🍱", n: "도시락", cost: 2100 },
+  { e: "🎂", n: "조각케이크", cost: 2600 },
+];
+const FACES = ["🧒", "👧", "👦", "👩", "👨", "👵", "👴", "🧑‍🎓", "👩‍🦰", "🧑‍🦱"];
+
+const DIFFS = {
+  easy: {
+    label: "🌱 초급", start: 12000, maxProducts: 6, margin: 1.8,
+    custSec: 4.0, rent: 0, priceAdj: false, restockN: 10,
+  },
+  hard: {
+    label: "🔥 고급", start: 6000, maxProducts: 10, margin: 1.45,
+    custSec: 5.0, rent: true, priceAdj: true, restockN: 10,
+  },
+};
+
+// 업그레이드: [이름, 이모지, 설명, 기본가격, 최대레벨]
+const UPS = {
+  ad:      ["광고", "📢", "손님이 더 자주 와요", 3000, 8],
+  counter: ["계산대", "🧾", "한 번에 더 많이 사요", 4000, 5],
+  shelf:   ["진열대", "🗄️", "새 상품을 팔 수 있어요", 4000, 0],
+  staff:   ["알바", "🧑‍🍳", "재고를 자동으로 채워요", 9000, 4],
+};
+
+let S = null;        // 게임 상태
+let cfg = null;
+let custTimer = 0, dayTimer = 0, saveTimer = 0, staffTimer = 0;
+let running = false;
+
+const saveKey = () => "store-save-" + S.diff;
+
+function defaultState(diff) {
+  const d = DIFFS[diff];
+  return {
+    diff, money: d.start, day: 1, dayT: 0,
+    stocks: PRODUCTS.map(() => 0),
+    priceMul: PRODUCTS.map(() => 1),
+    up: { ad: 0, counter: 0, shelf: 0, staff: 0 },
+    served: 0, missed: 0, totalRev: 0, mile: 0, ts: Date.now(),
+  };
+}
+
+const unlockedCount = () => Math.min(3 + S.up.shelf, cfg.maxProducts);
+const priceOf = (i) =>
+  Math.round(PRODUCTS[i].cost * cfg.margin * S.priceMul[i] / 10) * 10;
+const upCost = (k) => {
+  if (k === "shelf")
+    return Math.round(UPS.shelf[3] * Math.pow(1.9, S.up.shelf) / 100) * 100;
+  return Math.round(UPS[k][3] * Math.pow(1.6, S.up[k]) / 100) * 100;
+};
+const custInterval = () => cfg.custSec * Math.pow(0.88, S.up.ad);
+const rentOf = () => 1200 + S.day * 400;
+
+// ---------- 저장 ----------
+function save() {
+  if (!S) return;
+  S.ts = Date.now();
+  store.set(saveKey(), JSON.stringify(S));
+}
+
+function load(diff) {
+  const raw = store.get("store-save-" + diff);
+  if (!raw) return null;
+  try {
+    const s = JSON.parse(raw);
+    return s && s.diff === diff ? s : null;
+  } catch (e) { return null; }
+}
+
+// 자리 비운 동안의 판매 정산 (최대 8시간, 절반 효율)
+function offlineEarn() {
+  const sec = Math.min((Date.now() - S.ts) / 1000, 8 * 3600);
+  if (sec < 30) return;
+  let nCust = Math.floor(sec / custInterval() * 0.5);
+  if (nCust <= 0) return;
+  let earned = 0, sold = 0;
+  const n = unlockedCount();
+  while (nCust-- > 0) {
+    const i = Math.floor(Math.random() * n);
+    if (S.stocks[i] > 0) {
+      S.stocks[i]--;
+      earned += priceOf(i);
+      sold++;
+    }
+  }
+  if (sold > 0) {
+    S.money += earned;
+    S.served += sold;
+    S.totalRev += earned;
+    setMsg(`💤 자리 비운 동안 ${sold}개 팔아서 ${fmt(earned)}원 벌었어요!`);
+  }
+}
+
+// ---------- 시작 화면 ----------
+function buildStart() {
+  const wrap = document.getElementById("startBtns");
+  wrap.innerHTML = "";
+  for (const diff of ["easy", "hard"]) {
+    const saved = load(diff);
+    if (saved) {
+      const b = document.createElement("button");
+      b.className = "diffBtn resume";
+      b.innerHTML = `<b>${DIFFS[diff].label} 이어하기</b>` +
+        `<small>💰 ${fmt(saved.money)}원 · 📅 ${saved.day}일차</small>`;
+      b.addEventListener("click", () => begin(diff, saved));
+      wrap.appendChild(b);
+    }
+    const b2 = document.createElement("button");
+    b2.className = "diffBtn " + diff;
+    b2.innerHTML = diff === "easy"
+      ? `<b>🌱 초급 — 새로 시작</b><small>천천히 배우면서 가게 키우기 · 망하지 않아요</small>`
+      : `<b>🔥 고급 — 새로 시작</b><small>임대료 내기 · 가격 직접 정하기 · 상품 10종</small>`;
+    b2.addEventListener("click", () => begin(diff, null));
+    wrap.appendChild(b2);
+  }
+}
+
+function begin(diff, saved) {
+  cfg = DIFFS[diff];
+  S = saved || defaultState(diff);
+  if (saved) offlineEarn();
+  document.getElementById("startOverlay").style.display = "none";
+  document.getElementById("diffLabel").textContent = cfg.label;
+  buildShelf();
+  buildUps();
+  render();
+  running = true;
+  custTimer = 1.5;
+  save();
+  GameAudio.play("ok");
+}
+
+// ---------- UI 구성 ----------
+function buildShelf() {
+  const el = document.getElementById("shelf");
+  el.innerHTML = "";
+  for (let i = 0; i < cfg.maxProducts; i++) {
+    const p = PRODUCTS[i];
+    const card = document.createElement("div");
+    card.className = "card";
+    card.id = "p" + i;
+    let adj = "";
+    if (cfg.priceAdj) {
+      adj = `<div class="price-adj">가격 <button data-a="-">−</button>` +
+            `<b class="pv"></b><button data-a="+">＋</button></div>`;
+    }
+    card.innerHTML =
+      `<div class="top"><span class="em">${p.e}</span>` +
+      `<div><div class="nm">${p.n}</div>` +
+      `<div class="info"><span class="pr"></span>원에 판매</div></div></div>` +
+      adj +
+      `<div class="info">재고 <span class="st">0</span>개</div>` +
+      `<div class="stockbar"><i></i></div>` +
+      `<button class="buy"></button>`;
+    el.appendChild(card);
+    card.querySelector(".buy").addEventListener("click", () => restock(i));
+    if (cfg.priceAdj) {
+      card.querySelectorAll(".price-adj button").forEach(b =>
+        b.addEventListener("click", () => {
+          S.priceMul[i] = Math.max(0.8, Math.min(1.5,
+            +(S.priceMul[i] + (b.dataset.a === "+" ? 0.1 : -0.1)).toFixed(1)));
+          GameAudio.play("tap");
+          render();
+          save();
+        }));
+    }
+  }
+}
+
+function buildUps() {
+  const el = document.getElementById("ups");
+  el.innerHTML = "";
+  for (const k of Object.keys(UPS)) {
+    const [name, em, desc] = UPS[k];
+    const card = document.createElement("div");
+    card.className = "card";
+    card.id = "u" + k;
+    card.innerHTML =
+      `<div class="top"><span class="em">${em}</span>` +
+      `<div><div class="nm">${name} <span class="lv"></span></div>` +
+      `<div class="info">${desc}</div></div></div>` +
+      `<button class="ubuy"></button>`;
+    el.appendChild(card);
+    card.querySelector(".ubuy").addEventListener("click", () => buyUp(k));
+  }
+}
+
+// ---------- 행동 ----------
+function restock(i) {
+  const n = cfg.restockN;
+  const cost = PRODUCTS[i].cost * n;
+  if (S.money < cost) { flashMsg("돈이 부족해요! 😅"); GameAudio.play("bad"); return; }
+  S.money -= cost;
+  S.stocks[i] += n;
+  GameAudio.play("merge");
+  render();
+  save();
+}
+
+function maxUpLevel(k) {
+  if (k === "shelf") return cfg.maxProducts - 3;
+  return UPS[k][4];
+}
+
+function buyUp(k) {
+  if (S.up[k] >= maxUpLevel(k)) return;
+  const cost = upCost(k);
+  if (S.money < cost) { flashMsg("돈이 부족해요! 😅"); GameAudio.play("bad"); return; }
+  S.money -= cost;
+  S.up[k]++;
+  GameAudio.play("win");
+  if (k === "shelf")
+    flashMsg(`🎉 ${PRODUCTS[unlockedCount() - 1].n} 판매 시작!`);
+  render();
+  save();
+}
+
+// ---------- 게임 루프 ----------
+setInterval(() => {
+  if (!running) return;
+  const dt = 0.25;
+  custTimer -= dt;
+  if (custTimer <= 0) {
+    custTimer = custInterval() * (0.7 + Math.random() * 0.6);
+    spawnCustomer();
+  }
+  dayTimer += dt;
+  if (dayTimer >= 60) {
+    dayTimer = 0;
+    S.day++;
+    if (cfg.rent) {
+      const r = rentOf();
+      S.money -= r;
+      flashMsg(`📅 ${S.day}일차 — 임대료 ${fmt(r)}원을 냈어요` +
+               (S.money < 0 ? " (빚이에요! 😱)" : ""));
+      GameAudio.play(S.money < 0 ? "bad" : "tap");
+    } else {
+      flashMsg(`📅 ${S.day}일차 아침이에요!`);
+    }
+    render();
+  }
+  // 알바 자동 재고 채우기
+  if (S.up.staff > 0) {
+    staffTimer += dt;
+    if (staffTimer >= 6 - S.up.staff) {
+      staffTimer = 0;
+      for (let i = 0; i < unlockedCount(); i++) {
+        if (S.stocks[i] < 5 && S.money >= PRODUCTS[i].cost * cfg.restockN) {
+          restock(i);
+          break;
+        }
+      }
+    }
+  }
+  saveTimer += dt;
+  if (saveTimer >= 5) { saveTimer = 0; save(); }
+}, 250);
+
+// 마일스톤
+const MILES = [50000, 200000, 500000, 1000000, 5000000];
+function checkMile() {
+  if (S.mile < MILES.length && S.totalRev >= MILES[S.mile]) {
+    flashMsg(`🏆 총 매출 ${fmt(MILES[S.mile])}원 달성! 대단해요!`);
+    GameAudio.play("win");
+    S.mile++;
+  }
+}
+
+// ---------- 손님 캐릭터 ----------
+function spawnCustomer() {
+  const scene = document.getElementById("scene");
+  const c = document.createElement("div");
+  c.className = "cust";
+  const face = FACES[Math.floor(Math.random() * FACES.length)];
+  c.innerHTML = `<div class="bubble"></div>${face}`;
+  c.style.left = "-40px";
+  scene.appendChild(c);
+
+  // 장바구니 결정
+  const basketN = 1 + Math.floor(Math.random() * (1 + S.up.counter));
+  const n = unlockedCount();
+  const wants = Array.from({ length: basketN },
+    () => Math.floor(Math.random() * n));
+
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => { c.style.left = "38%"; }));
+
+  setTimeout(() => {
+    if (!running) { c.remove(); return; }
+    const bubble = c.querySelector(".bubble");
+    bubble.textContent = wants.map(i => PRODUCTS[i].e).join("") + " 주세요!";
+    bubble.style.opacity = 1;
+
+    setTimeout(() => {
+      let earned = 0, bought = 0;
+      for (const i of wants) {
+        if (S.stocks[i] <= 0) continue;
+        // 고급: 가격이 비싸면 안 살 수도
+        if (cfg.priceAdj &&
+            Math.random() > Math.min(0.95, Math.max(0.2, 1.55 - S.priceMul[i])))
+          continue;
+        S.stocks[i]--;
+        earned += priceOf(i);
+        bought++;
+      }
+      if (bought > 0) {
+        S.money += earned;
+        S.served++;
+        S.totalRev += earned;
+        bubble.textContent = "고마워요! 😊";
+        c.classList.add("happy");
+        floatText(c, `+${fmt(earned)}원`);
+        GameAudio.play("merge");
+        const clerk = document.getElementById("clerk");
+        clerk.style.transform = "scale(1.15)";
+        setTimeout(() => { clerk.style.transform = ""; }, 150);
+        checkMile();
+      } else {
+        S.missed++;
+        bubble.textContent = cfg.priceAdj && wants.every(i => S.stocks[i] > 0)
+          ? "너무 비싸요… 😢" : "품절이네… 😢";
+        c.classList.add("sadgo");
+        GameAudio.play("bad");
+      }
+      render();
+      // 퇴장
+      setTimeout(() => {
+        bubble.style.opacity = 0;
+        c.style.left = "110%";
+        setTimeout(() => c.remove(), 1300);
+      }, 900);
+    }, 900);
+  }, 1250);
+}
+
+function floatText(custEl, text) {
+  const scene = document.getElementById("scene");
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.left = custEl.style.left;
+  f.style.bottom = "62px";
+  scene.appendChild(f);
+  setTimeout(() => f.remove(), 1200);
+}
+
+// ---------- 렌더 ----------
+function render() {
+  document.getElementById("money").textContent = fmt(S.money);
+  document.getElementById("day").textContent = S.day;
+  document.getElementById("served").textContent = S.served;
+  document.getElementById("missed").textContent = S.missed;
+
+  const n = unlockedCount();
+  for (let i = 0; i < cfg.maxProducts; i++) {
+    const card = document.getElementById("p" + i);
+    const p = PRODUCTS[i];
+    const locked = i >= n;
+    card.classList.toggle("locked", locked);
+    card.querySelector(".pr").textContent = fmt(priceOf(i));
+    const st = S.stocks[i];
+    card.querySelector(".st").textContent = st;
+    card.querySelector(".stockbar i").style.width =
+      Math.min(100, st * 100 / 30) + "%";
+    const btn = card.querySelector(".buy");
+    if (locked) {
+      btn.textContent = "🔒 진열대 업그레이드 필요";
+      btn.disabled = true;
+    } else {
+      const cost = p.cost * cfg.restockN;
+      btn.textContent = `재고 +${cfg.restockN}개 (${fmt(cost)}원)`;
+      btn.disabled = S.money < cost;
+    }
+    if (cfg.priceAdj) {
+      const pv = card.querySelector(".pv");
+      if (pv) pv.textContent = Math.round(S.priceMul[i] * 100) + "%";
+    }
+  }
+
+  for (const k of Object.keys(UPS)) {
+    const card = document.getElementById("u" + k);
+    const lv = S.up[k], max = maxUpLevel(k);
+    card.querySelector(".lv").textContent = `Lv.${lv}`;
+    const btn = card.querySelector(".ubuy");
+    if (lv >= max) {
+      btn.textContent = "최고 레벨 ⭐";
+      btn.disabled = true;
+    } else {
+      btn.textContent = `올리기 (${fmt(upCost(k))}원)`;
+      btn.disabled = S.money < upCost(k);
+    }
+  }
+}
+
+let msgTimer;
+function setMsg(t) { document.getElementById("msg").textContent = t; }
+function flashMsg(t) {
+  setMsg(t);
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => setMsg(""), 4000);
+}
+
+document.getElementById("reset").addEventListener("click", () => {
+  if (!S) return;
+  if (!confirm("정말 처음부터 다시 시작할까요? 저장된 가게가 사라져요!")) return;
+  store.del(saveKey());
+  running = false;
+  S = null;
+  buildStart();
+  document.getElementById("startOverlay").style.display = "flex";
+});
+
+// 앱을 닫거나 백그라운드로 갈 때 저장
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) save();
+});
+window.addEventListener("pagehide", save);
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
+buildStart();
+</script>
+</body>
+</html>

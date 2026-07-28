@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>개구리 강 건너기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #canvas { display: block; border-radius: 8px; touch-action: none; }
+  #scores {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 2px 14px 6px;
+    font-size: 15px;
+  }
+  #scores span { background: var(--cell); border-radius: 8px; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>개구리 강 건너기</h1>
+</header>
+<div class="controls">
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div id="scores">
+  <span>건넌 횟수 <b id="score">0</b></span>
+  <span id="lives">❤️❤️❤️</span>
+</div>
+<div class="board-wrap"><canvas id="canvas"></canvas></div>
+<div class="dpad">
+  <button class="up">▲</button>
+  <button class="left">◀</button>
+  <button class="down">▼</button>
+  <button class="right">▶</button>
+</div>
+<div id="status"></div>
+<script>
+"use strict";
+const COLS = 9, ROWS = 9;
+// 행: 0 도착 잔디 / 1~3 강 / 4 쉼터 / 5~7 도로 / 8 출발
+const RIVER = [1, 2, 3], ROAD = [5, 6, 7];
+const CAR_EMOJI = { 5: "🚗", 6: "🚚", 7: "🚕" };
+// 차선: 속도(칸/초, 음수 = 왼쪽), 개수
+const LANES = {
+  1: { v: 0.7, n: 3, log: true },
+  2: { v: -0.9, n: 3, log: true },
+  3: { v: 1.1, n: 2, log: true },
+  5: { v: -0.8, n: 3 },
+  6: { v: 1.1, n: 2 },
+  7: { v: -1.4, n: 3 },
+};
+
+let cell, W, H, frog, lanes, lives, score, speedMul, dead, over, lastT, rafId;
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function newGame() {
+  const avail = Math.min(window.innerWidth, 560) - 24;
+  cell = Math.min(52, Math.floor(avail / COLS));
+  W = COLS * cell;
+  H = ROWS * cell;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  lives = 3;
+  score = 0;
+  speedMul = 1;
+  over = false;
+  buildLanes();
+  resetFrog();
+  updateHud();
+  setStatus("차를 피하고 통나무를 타고 맨 위까지!", "");
+  lastT = null;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tick);
+}
+
+function buildLanes() {
+  lanes = {};
+  for (const [row, cfg] of Object.entries(LANES)) {
+    const span = W + 2 * cell;
+    lanes[row] = {
+      ...cfg,
+      span,
+      w: cfg.log ? cell * 2.2 : cell * 1.1,
+      pos: Math.random() * span,
+    };
+  }
+}
+
+function resetFrog() {
+  frog = { x: W / 2, row: 8 };
+  dead = false;
+}
+
+// 차선의 i번째 물체 왼쪽 x좌표
+function itemX(lane, i) {
+  const off = (lane.pos + (i * lane.span) / lane.n) % lane.span;
+  return off - 1.5 * cell;
+}
+
+function tick(t) {
+  if (over) return;
+  if (lastT === null) lastT = t;
+  const dt = Math.min((t - lastT) / 1000, 0.05);
+  lastT = t;
+
+  for (const lane of Object.values(lanes)) {
+    lane.pos = (lane.pos + lane.v * speedMul * cell * dt + lane.span)
+               % lane.span;
+  }
+
+  if (!dead) {
+    const row = frog.row;
+    if (RIVER.includes(row)) {
+      const lane = lanes[row];
+      let onLog = null;
+      for (let i = 0; i < lane.n; i++) {
+        const x = itemX(lane, i);
+        if (frog.x > x - 4 && frog.x < x + lane.w + 4) { onLog = lane; break; }
+      }
+      if (onLog) {
+        frog.x += onLog.v * speedMul * cell * dt;
+        if (frog.x < -cell / 2 || frog.x > W + cell / 2) die();
+      } else die();
+    } else if (ROAD.includes(row)) {
+      const lane = lanes[row];
+      for (let i = 0; i < lane.n; i++) {
+        const x = itemX(lane, i);
+        if (frog.x + cell * 0.3 > x + cell * 0.1 &&
+            frog.x - cell * 0.3 < x + lane.w - cell * 0.1) { die(); break; }
+      }
+    }
+  }
+
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+
+function die() {
+  if (dead) return;
+  dead = true;
+  lives--;
+  updateHud();
+  if (lives <= 0) {
+    over = true;
+    setStatus(`😢 게임 오버 — ${score}번 건넜어요! 새 게임으로 다시!`, "bad");
+    draw();
+  } else {
+    setStatus("앗! 다시 출발!", "bad");
+    setTimeout(() => { if (!over) { resetFrog(); setStatus("", ""); } }, 700);
+  }
+}
+
+function moveFrog(dr, dc) {
+  if (dead || over) return;
+  const nr = frog.row + dr;
+  if (nr < 0 || nr >= ROWS) return;
+  frog.row = nr;
+  frog.x = Math.max(cell / 2, Math.min(W - cell / 2, frog.x + dc * cell));
+  if (nr === 0) {
+    score++;
+    speedMul *= 1.12;
+    updateHud();
+    setStatus(`🎉 건넜다! (${score}번째)`, "ok");
+    setTimeout(() => { if (!over) resetFrog(); }, 500);
+    dead = true; // 잠깐 조작 잠금 (충돌 방지)
+  }
+}
+
+function draw() {
+  const rowBg = (r) => {
+    if (r === 0) return "#2e5d3a";
+    if (RIVER.includes(r)) return "#1e3a5f";
+    if (ROAD.includes(r)) return "#262626";
+    return "#2b2b2b";
+  };
+  for (let r = 0; r < ROWS; r++) {
+    ctx.fillStyle = rowBg(r);
+    ctx.fillRect(0, r * cell, W, cell);
+  }
+  // 도로 차선 점선
+  ctx.strokeStyle = "#3a3a3a";
+  ctx.setLineDash([cell * 0.4, cell * 0.4]);
+  for (const r of [6, 7]) {
+    ctx.beginPath();
+    ctx.moveTo(0, r * cell);
+    ctx.lineTo(W, r * cell);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  // 도착 잔디 꽃
+  ctx.font = `${Math.floor(cell * 0.5)}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (let c = 0; c < COLS; c += 2)
+    ctx.fillText("🌼", c * cell + cell / 2, cell * 0.5);
+
+  // 통나무·차
+  for (const [rowStr, lane] of Object.entries(lanes)) {
+    const row = +rowStr;
+    const y = row * cell;
+    for (let i = 0; i < lane.n; i++) {
+      const x = itemX(lane, i);
+      if (lane.log) {
+        ctx.fillStyle = "#7a5a34";
+        const h = cell * 0.6;
+        if (ctx.roundRect) {
+          ctx.beginPath();
+          ctx.roundRect(x, y + (cell - h) / 2, lane.w, h, h / 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(x, y + (cell - h) / 2, lane.w, h);
+        }
+      } else {
+        ctx.font = `${Math.floor(cell * 0.85)}px sans-serif`;
+        ctx.save();
+        if (lane.v > 0) { // 이모지 차는 왼쪽을 보므로 오른쪽 진행 시 뒤집기
+          ctx.translate(x + lane.w / 2, 0);
+          ctx.scale(-1, 1);
+          ctx.fillText(CAR_EMOJI[row], 0, y + cell / 2);
+        } else {
+          ctx.fillText(CAR_EMOJI[row], x + lane.w / 2, y + cell / 2);
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  // 개구리
+  ctx.font = `${Math.floor(cell * 0.8)}px sans-serif`;
+  ctx.fillText("🐸", frog.x, frog.row * cell + cell / 2);
+}
+
+function updateHud() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("lives").textContent =
+    "❤️".repeat(Math.max(lives, 0)) || "💔";
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.addEventListener("keydown", (e) => {
+  const map = { ArrowUp: [-1, 0], ArrowDown: [1, 0],
+                ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  const d = map[e.key];
+  if (d) { e.preventDefault(); moveFrog(d[0], d[1]); }
+});
+document.querySelector(".dpad .up").addEventListener("click", () => moveFrog(-1, 0));
+document.querySelector(".dpad .down").addEventListener("click", () => moveFrog(1, 0));
+document.querySelector(".dpad .left").addEventListener("click", () => moveFrog(0, -1));
+document.querySelector(".dpad .right").addEventListener("click", () => moveFrog(0, 1));
+
+let touchStart = null;
+canvas.addEventListener("touchstart", (e) => {
+  touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+canvas.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) { moveFrog(-1, 0); return; }
+  if (Math.abs(dx) > Math.abs(dy)) moveFrog(0, dx > 0 ? 1 : -1);
+  else moveFrog(dy > 0 ? 1 : -1, 0);
+});
+
+document.getElementById("new").addEventListener("click", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

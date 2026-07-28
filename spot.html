@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>틀린 그림 찾기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #board { display: grid; gap: 6px; }
+  .cell2 {
+    border: none;
+    border-radius: 10px;
+    background: #2b2b2b;
+    padding: 0;
+  }
+  .cell2:active { background: #3a3a3a; }
+  .cell2.wrong { animation: shake 0.3s; background: #5c2e2e; }
+  @keyframes shake {
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+  #progress { font-size: 15px; color: #9a9a9a; padding: 2px 14px 0; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>틀린 그림 찾기</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="3">초급 (3x3)</option>
+    <option value="5">중급 (5x5)</option>
+    <option value="7">고급 (7x7)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div id="progress"></div>
+<div class="board-wrap"><div id="board"></div></div>
+<div id="status"></div>
+<script>
+"use strict";
+const ROUNDS = 10;
+// 비슷한 이모지 쌍 — [기본, 다른 것]
+const PAIRS = [
+  ["😀","😃"], ["😺","😸"], ["🐶","🐕"], ["🐥","🐤"], ["⭐","🌟"],
+  ["🌸","💮"], ["🍎","🍅"], ["🍩","🍪"], ["🌙","🌛"], ["🐢","🐊"],
+  ["🦋","🐛"], ["⚽","🏐"], ["🚗","🚙"], ["🌲","🌳"], ["🐟","🐠"],
+  ["🍦","🍨"], ["🧁","🍰"], ["🐭","🐹"], ["🦆","🐧"], ["🎈","🍭"],
+];
+
+let n, round, startTime, oddIndex, locked;
+
+function newGame() {
+  n = +document.getElementById("level").value;
+  round = 0;
+  startTime = Date.now();
+  nextRound();
+  setStatus("나머지와 다른 그림 하나를 찾아 누르세요!", "");
+}
+
+function nextRound() {
+  round++;
+  locked = false;
+  document.getElementById("progress").textContent =
+    `라운드 ${round} / ${ROUNDS}`;
+
+  const [base, odd] = PAIRS[Math.floor(Math.random() * PAIRS.length)];
+  const pick = Math.random() < 0.5 ? [base, odd] : [odd, base];
+  oddIndex = Math.floor(Math.random() * n * n);
+
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const avail = Math.min(window.innerWidth, 560) - 28;
+  const px = Math.min(90, Math.floor((avail - (n - 1) * 6) / n));
+  board.style.gridTemplateColumns = `repeat(${n}, ${px}px)`;
+  board.style.gridAutoRows = `${px}px`;
+
+  for (let i = 0; i < n * n; i++) {
+    const b = document.createElement("button");
+    b.className = "cell2";
+    b.style.fontSize = Math.floor(px * 0.6) + "px";
+    b.textContent = i === oddIndex ? pick[1] : pick[0];
+    b.addEventListener("click", () => onTap(i, b));
+    board.appendChild(b);
+  }
+}
+
+function onTap(i, el) {
+  if (locked) return;
+  if (i === oddIndex) {
+    locked = true;
+    el.style.background = "#2e7d32";
+    if (round === ROUNDS) {
+      const sec = ((Date.now() - startTime) / 1000).toFixed(1);
+      setStatus(`🎉 완성! ${ROUNDS}라운드를 ${sec}초 만에!`, "ok");
+      document.getElementById("progress").textContent = "";
+    } else {
+      setTimeout(nextRound, 450);
+    }
+  } else {
+    el.classList.remove("wrong");
+    void el.offsetWidth; // 애니메이션 재시작
+    el.classList.add("wrong");
+  }
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

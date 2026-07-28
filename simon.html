@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>순서 기억하기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #pads {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    width: min(88vw, 360px);
+    margin: 10px auto;
+  }
+  .pad {
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 16px;
+    opacity: 0.45;
+    font-size: 40px;
+  }
+  .pad.lit { opacity: 1; transform: scale(1.04); }
+  .pad:disabled { pointer-events: none; }
+  .pad0 { background: #2f7d32; }
+  .pad1 { background: #b33a3a; }
+  .pad2 { background: #b8952a; }
+  .pad3 { background: #2f5db3; }
+  #scores {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 4px 14px;
+    font-size: 15px;
+  }
+  #scores span { background: var(--cell); border-radius: 8px; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>순서 기억하기</h1>
+</header>
+<div class="controls">
+  <span class="spacer"></span>
+  <button class="btn primary" id="start">시작</button>
+</div>
+<div id="scores">
+  <span>단계 <b id="round">0</b></span>
+  <span>최고 <b id="best">0</b></span>
+</div>
+<div id="pads">
+  <button class="pad pad0"></button>
+  <button class="pad pad1"></button>
+  <button class="pad pad2"></button>
+  <button class="pad pad3"></button>
+</div>
+<div id="status">불빛이 켜지는 순서를 기억했다가 똑같이 누르세요!</div>
+<script>
+"use strict";
+const FREQ = [329.6, 261.6, 220.0, 164.8];
+const BEST_KEY = "simon-best";
+
+let seq, inputPos, playing, accepting, audio;
+
+const pads = [...document.querySelectorAll(".pad")];
+// localStorage가 막힌 환경(file:// 등)에서도 동작하도록
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+const best = () => +(store.get(BEST_KEY) || 0);
+document.getElementById("best").textContent = best();
+
+function beep(i, dur = 0.28) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator();
+    const gain = audio.createGain();
+    osc.frequency.value = FREQ[i];
+    osc.type = "sine";
+    gain.gain.setValueAtTime(0.25, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + dur);
+    osc.connect(gain).connect(audio.destination);
+    osc.start();
+    osc.stop(audio.currentTime + dur);
+  } catch (e) { /* 소리 없이 진행 */ }
+}
+
+function flash(i, ms) {
+  return new Promise((resolve) => {
+    pads[i].classList.add("lit");
+    beep(i, ms / 1000);
+    setTimeout(() => {
+      pads[i].classList.remove("lit");
+      setTimeout(resolve, 120);
+    }, ms);
+  });
+}
+
+async function playSequence() {
+  accepting = false;
+  setStatus("잘 보세요…", "");
+  const ms = Math.max(200, 500 - seq.length * 20);
+  await new Promise(r => setTimeout(r, 600));
+  for (const i of seq) await flash(i, ms);
+  accepting = true;
+  inputPos = 0;
+  setStatus("따라 누르세요!", "");
+}
+
+async function startGame() {
+  seq = [];
+  playing = true;
+  document.getElementById("round").textContent = 0;
+  nextRound();
+}
+
+async function nextRound() {
+  seq.push(Math.floor(Math.random() * 4));
+  document.getElementById("round").textContent = seq.length;
+  await playSequence();
+}
+
+async function onPad(i) {
+  if (!playing || !accepting) return;
+  flash(i, 200);
+  if (i !== seq[inputPos]) {
+    playing = false;
+    accepting = false;
+    const score = seq.length - 1;
+    if (score > best()) store.set(BEST_KEY, score);
+    document.getElementById("best").textContent = best();
+    setStatus(`😅 ${seq.length}단계에서 실패! 시작을 눌러 다시 도전!`, "bad");
+    return;
+  }
+  inputPos++;
+  if (inputPos === seq.length) {
+    accepting = false;
+    setStatus("🎉 정답!", "ok");
+    setTimeout(nextRound, 700);
+  }
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+pads.forEach((p, i) => p.addEventListener("click", () => onPad(i)));
+document.getElementById("start").addEventListener("click", startGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>

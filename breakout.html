@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>벽돌깨기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #canvas { display: block; border-radius: 8px; touch-action: none; }
+  #scores {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 2px 14px 6px;
+    font-size: 15px;
+  }
+  #scores span { background: var(--cell); border-radius: 8px; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>벽돌깨기</h1>
+</header>
+<div class="controls">
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div id="scores">
+  <span>점수 <b id="score">0</b></span>
+  <span>단계 <b id="stage">1</b></span>
+  <span id="lives">❤️❤️❤️</span>
+</div>
+<div class="board-wrap"><canvas id="canvas"></canvas></div>
+<div id="status"></div>
+<script>
+"use strict";
+const BRICK_ROWS = 5, BRICK_COLS = 8;
+const ROW_COLORS = ["#e05c5c", "#ffa94d", "#ffd54a", "#5cb85c", "#4a9eff"];
+
+let W, H, paddle, ball, bricks, score, stage, lives, running, over, lastT, rafId;
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function newGame() {
+  W = Math.min(window.innerWidth, 560) - 24;
+  H = Math.floor(W * 1.15);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  score = 0;
+  stage = 1;
+  lives = 3;
+  over = false;
+  buildStage();
+  resetBall();
+  updateHud();
+  setStatus("화면을 터치·드래그해서 받침대를 움직여요. 탭하면 발사!", "");
+  lastT = null;
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = requestAnimationFrame(tick);
+}
+
+function buildStage() {
+  bricks = [];
+  const gap = 4, top = H * 0.08;
+  const bw = (W - gap * (BRICK_COLS + 1)) / BRICK_COLS;
+  const bh = H * 0.032;
+  for (let r = 0; r < BRICK_ROWS; r++)
+    for (let c = 0; c < BRICK_COLS; c++)
+      bricks.push({
+        x: gap + c * (bw + gap), y: top + r * (bh + gap),
+        w: bw, h: bh, color: ROW_COLORS[r], alive: true,
+      });
+}
+
+function resetBall() {
+  paddle = { w: W * 0.24, h: 12, x: W / 2 };
+  const speed = (H * 0.55) * (1 + (stage - 1) * 0.15);
+  ball = { x: W / 2, y: H - 40, r: 7, speed, vx: 0, vy: 0, stuck: true };
+  running = false;
+}
+
+function launch() {
+  if (over || !ball.stuck) return;
+  const ang = (-60 - Math.random() * 60) * Math.PI / 180;
+  ball.vx = ball.speed * Math.cos(ang);
+  ball.vy = ball.speed * Math.sin(ang);
+  ball.stuck = false;
+  running = true;
+}
+
+function tick(t) {
+  if (over) return;
+  if (lastT === null) lastT = t;
+  const dt = Math.min((t - lastT) / 1000, 0.03);
+  lastT = t;
+
+  if (ball.stuck) {
+    ball.x = paddle.x;
+    ball.y = H - paddle.h - 16 - ball.r;
+  } else if (running) {
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // 벽 반사
+    if (ball.x < ball.r) { ball.x = ball.r; ball.vx = Math.abs(ball.vx); }
+    if (ball.x > W - ball.r) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx); }
+    if (ball.y < ball.r) { ball.y = ball.r; ball.vy = Math.abs(ball.vy); }
+
+    // 받침대
+    const py = H - paddle.h - 10;
+    if (ball.vy > 0 && ball.y + ball.r >= py && ball.y + ball.r <= py + paddle.h + 8 &&
+        ball.x >= paddle.x - paddle.w / 2 - ball.r &&
+        ball.x <= paddle.x + paddle.w / 2 + ball.r) {
+      // 맞은 위치에 따라 각도 변화
+      const rel = (ball.x - paddle.x) / (paddle.w / 2);
+      const ang = rel * 60 * Math.PI / 180;
+      ball.vx = ball.speed * Math.sin(ang);
+      ball.vy = -Math.abs(ball.speed * Math.cos(ang));
+      ball.y = py - ball.r;
+    }
+
+    // 벽돌
+    for (const b of bricks) {
+      if (!b.alive) continue;
+      if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w &&
+          ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
+        b.alive = false;
+        score += 10;
+        // 어느 면에 맞았는지에 따라 반사
+        const fromLeft = Math.abs(ball.x - b.x), fromRight = Math.abs(ball.x - (b.x + b.w));
+        const fromTop = Math.abs(ball.y - b.y), fromBot = Math.abs(ball.y - (b.y + b.h));
+        const m = Math.min(fromLeft, fromRight, fromTop, fromBot);
+        if (m === fromTop || m === fromBot) ball.vy = -ball.vy;
+        else ball.vx = -ball.vx;
+        updateHud();
+        break;
+      }
+    }
+
+    // 모두 깸 → 다음 단계
+    if (bricks.every(b => !b.alive)) {
+      stage++;
+      updateHud();
+      setStatus(`🎉 ${stage - 1}단계 클리어! 공이 더 빨라져요!`, "ok");
+      buildStage();
+      resetBall();
+    }
+
+    // 바닥으로 떨어짐
+    if (ball.y > H + ball.r) {
+      lives--;
+      updateHud();
+      if (lives <= 0) {
+        over = true;
+        setStatus(`😢 게임 오버 — 최종 ${score}점! 새 게임으로 다시!`, "bad");
+      } else {
+        setStatus("공을 놓쳤어요! 탭해서 다시 발사!", "bad");
+        resetBall();
+      }
+    }
+  }
+
+  draw();
+  rafId = requestAnimationFrame(tick);
+}
+
+function draw() {
+  ctx.fillStyle = "#242424";
+  ctx.fillRect(0, 0, W, H);
+  for (const b of bricks) {
+    if (!b.alive) continue;
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+  }
+  ctx.fillStyle = "#4a9eff";
+  const py = H - paddle.h - 10;
+  ctx.fillRect(paddle.x - paddle.w / 2, py, paddle.w, paddle.h);
+  ctx.fillStyle = "#e0e0e0";
+  ctx.beginPath();
+  ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function movePaddle(clientX) {
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  paddle.x = Math.max(paddle.w / 2, Math.min(W - paddle.w / 2, x));
+}
+
+function updateHud() {
+  document.getElementById("score").textContent = score;
+  document.getElementById("stage").textContent = stage;
+  document.getElementById("lives").textContent =
+    "❤️".repeat(Math.max(lives, 0)) || "💔";
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+// 터치·마우스 조작
+let moved = false;
+canvas.addEventListener("touchstart", (e) => { moved = false; movePaddle(e.touches[0].clientX); }, { passive: true });
+canvas.addEventListener("touchmove", (e) => { moved = true; movePaddle(e.touches[0].clientX); }, { passive: true });
+canvas.addEventListener("touchend", () => { if (!moved) launch(); });
+canvas.addEventListener("mousemove", (e) => movePaddle(e.clientX));
+canvas.addEventListener("click", launch);
+document.addEventListener("keydown", (e) => {
+  if (e.key === " ") { e.preventDefault(); launch(); }
+  if (e.key === "ArrowLeft") paddle.x = Math.max(paddle.w / 2, paddle.x - 30);
+  if (e.key === "ArrowRight") paddle.x = Math.min(W - paddle.w / 2, paddle.x + 30);
+});
+
+document.getElementById("new").addEventListener("click", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

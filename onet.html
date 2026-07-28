@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>사천성</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #board { display: grid; gap: 5px; }
+  .tile {
+    border: none;
+    border-radius: 10px;
+    background: #2f3d4f;
+    padding: 0;
+    transition: transform 0.1s;
+  }
+  .tile:active { transform: scale(0.93); }
+  .tile.sel { background: #4a9eff; }
+  .tile.hint { background: #6b5c2e; }
+  .tile.gone { background: transparent; pointer-events: none; }
+  .tile.flash { background: #2e7d32; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>사천성</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="0">초급 (8쌍)</option>
+    <option value="1">중급 (15쌍)</option>
+    <option value="2">고급 (24쌍)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="hint">힌트</button>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><div id="board"></div></div>
+<div id="status"></div>
+<script>
+"use strict";
+// 난이도: [행, 열]
+const LEVELS = [[4, 4], [5, 6], [6, 8]];
+const EMOJI = ["🐶","🐱","🐭","🐰","🦊","🐻","🐼","🐷","🐸","🐵","🐔","🐧",
+               "🦆","🦉","🐴","🦄","🐝","🐞","🦋","🐢","🐟","🐙","🦀","🍎"];
+
+let R, C, grid, sel, remaining, busy;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function newGame() {
+  [R, C] = LEVELS[+document.getElementById("level").value];
+  const pairs = (R * C) / 2;
+  const kinds = shuffle(EMOJI.slice()).slice(0, Math.ceil(pairs / 2));
+  const deck = [];
+  for (let i = 0; i < pairs; i++) {
+    const s = kinds[i % kinds.length];
+    deck.push(s, s);
+  }
+  shuffle(deck);
+
+  // 바깥 테두리 한 칸은 통로용 빈칸 (grid는 (R+2)x(C+2))
+  grid = Array.from({ length: R + 2 }, () => Array(C + 2).fill(null));
+  for (let r = 0; r < R; r++)
+    for (let c = 0; c < C; c++)
+      grid[r + 1][c + 1] = deck[r * C + c];
+
+  sel = null;
+  busy = false;
+  remaining = pairs;
+  drawBoard();
+  setStatus("같은 그림 두 개를 차례로 누르세요 (꺾임 2번까지 연결)", "");
+}
+
+function drawBoard() {
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const avail = Math.min(window.innerWidth, 560) - 28;
+  const px = Math.min(72, Math.floor((avail - (C - 1) * 5) / C));
+  board.style.gridTemplateColumns = `repeat(${C}, ${px}px)`;
+  board.style.gridAutoRows = `${px}px`;
+  for (let r = 1; r <= R; r++) {
+    for (let c = 1; c <= C; c++) {
+      const b = document.createElement("button");
+      b.className = "tile";
+      b.style.fontSize = Math.floor(px * 0.55) + "px";
+      b.dataset.r = r;
+      b.dataset.c = c;
+      if (grid[r][c]) b.textContent = grid[r][c];
+      else b.classList.add("gone");
+      b.addEventListener("click", () => onTap(r, c, b));
+      board.appendChild(b);
+    }
+  }
+}
+
+const tileEl = (r, c) =>
+  document.querySelector(`.tile[data-r="${r}"][data-c="${c}"]`);
+
+// (r1,c1)→(r2,c2)가 꺾임 2번 이하 경로로 연결되는지 (BFS)
+function connectable(r1, c1, r2, c2) {
+  const H = R + 2, W = C + 2;
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  const best = Array.from({ length: H }, () =>
+    Array.from({ length: W }, () => [4, 4, 4, 4]));
+  const q = [];
+  for (let d = 0; d < 4; d++) q.push([r1, c1, d, -1]); // 시작: 방향 미정(턴 -1)
+  while (q.length) {
+    const [r, c, d, turns] = q.shift();
+    const [dr, dc] = DIRS[d];
+    const nr = r + dr, nc = c + dc;
+    if (nr < 0 || nr >= H || nc < 0 || nc >= W) continue;
+    const nt = turns === -1 ? 0 : turns; // 첫 이동은 턴 0
+    if (nr === r2 && nc === c2) return true;
+    if (grid[nr][nc]) continue; // 다른 타일은 통과 불가
+    if (nt < best[nr][nc][d]) {
+      best[nr][nc][d] = nt;
+      for (let nd = 0; nd < 4; nd++) {
+        const t2 = nd === d ? nt : nt + 1;
+        if (t2 <= 2) q.push([nr, nc, nd, t2]);
+      }
+    }
+  }
+  return false;
+}
+
+function findPair() {
+  const tiles = [];
+  for (let r = 1; r <= R; r++)
+    for (let c = 1; c <= C; c++)
+      if (grid[r][c]) tiles.push([r, c]);
+  for (let i = 0; i < tiles.length; i++)
+    for (let j = i + 1; j < tiles.length; j++) {
+      const [r1, c1] = tiles[i], [r2, c2] = tiles[j];
+      if (grid[r1][c1] === grid[r2][c2] && connectable(r1, c1, r2, c2))
+        return [tiles[i], tiles[j]];
+    }
+  return null;
+}
+
+function reshuffleIfStuck() {
+  if (remaining === 0 || findPair()) return;
+  // 남은 타일 위치를 연결 가능한 쌍이 생길 때까지 다시 섞는다
+  const cells = [], syms = [];
+  for (let r = 1; r <= R; r++)
+    for (let c = 1; c <= C; c++)
+      if (grid[r][c]) { cells.push([r, c]); syms.push(grid[r][c]); }
+  do {
+    shuffle(syms);
+    cells.forEach(([r, c], i) => { grid[r][c] = syms[i]; });
+  } while (!findPair());
+  drawBoard();
+  setStatus("연결할 쌍이 없어서 다시 섞었어요!", "");
+}
+
+function onTap(r, c, el) {
+  if (busy || !grid[r][c]) return;
+  if (sel && sel[0] === r && sel[1] === c) {
+    el.classList.remove("sel");
+    sel = null;
+    return;
+  }
+  document.querySelectorAll(".tile.hint")
+    .forEach(e => e.classList.remove("hint"));
+  if (!sel) {
+    sel = [r, c];
+    el.classList.add("sel");
+    return;
+  }
+  const [r1, c1] = sel;
+  const first = tileEl(r1, c1);
+  if (grid[r1][c1] === grid[r][c] && connectable(r1, c1, r, c)) {
+    busy = true;
+    first.classList.remove("sel");
+    first.classList.add("flash");
+    el.classList.add("flash");
+    setTimeout(() => {
+      grid[r1][c1] = null;
+      grid[r][c] = null;
+      for (const e of [first, el]) {
+        e.classList.remove("flash");
+        e.classList.add("gone");
+        e.textContent = "";
+      }
+      remaining--;
+      busy = false;
+      if (remaining === 0) setStatus("🎉 완성! 다 연결했어요!", "ok");
+      else {
+        setStatus(`남은 쌍 ${remaining}개`, "");
+        reshuffleIfStuck();
+      }
+    }, 250);
+    sel = null;
+  } else {
+    first.classList.remove("sel");
+    sel = [r, c];
+    el.classList.add("sel");
+  }
+}
+
+function showHint() {
+  const p = findPair();
+  if (!p) return;
+  for (const [r, c] of p) tileEl(r, c).classList.add("hint");
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("hint").addEventListener("click", showHint);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

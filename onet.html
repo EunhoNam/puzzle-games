@@ -11,7 +11,14 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-180.png">
 <style>
-  #board { display: grid; gap: 5px; }
+  #holder { position: relative; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #board { display: grid; gap: 5px; position: relative; z-index: 1; }
   .tile {
     border: none;
     border-radius: 10px;
@@ -24,6 +31,7 @@
   .tile.hint { background: #6b5c2e; }
   .tile.gone { background: transparent; pointer-events: none; }
   .tile.flash { background: #2e7d32; }
+  .tile.bad { background: #7d2e2e; }
 </style>
 </head>
 <body>
@@ -42,7 +50,7 @@
   <button class="btn" id="hint">힌트</button>
   <button class="btn" id="new">새 게임</button>
 </div>
-<div class="board-wrap"><div id="board"></div></div>
+<div class="board-wrap"><div id="holder"><canvas id="overlay"></canvas><div id="board"></div></div></div>
 <div id="status"></div>
 <script>
 "use strict";
@@ -50,8 +58,13 @@
 const LEVELS = [[4, 4], [5, 6], [6, 8]];
 const EMOJI = ["🐶","🐱","🐭","🐰","🦊","🐻","🐼","🐷","🐸","🐵","🐔","🐧",
                "🦆","🦉","🐴","🦄","🐝","🐞","🦋","🐢","🐟","🐙","🦀","🍎"];
+const GAP = 5;
 
 let R, C, grid, sel, remaining, busy;
+let px, margin, holderW, holderH;
+
+const overlay = document.getElementById("overlay");
+const octx = overlay.getContext("2d");
 
 function shuffle(a) {
   for (let i = a.length - 1; i > 0; i--) {
@@ -89,9 +102,26 @@ function drawBoard() {
   const board = document.getElementById("board");
   board.innerHTML = "";
   const avail = Math.min(window.innerWidth, 560) - 28;
-  const px = Math.min(72, Math.floor((avail - (C - 1) * 5) / C));
+  // 테두리 통로(양쪽 margin)까지 고려해서 타일 크기 계산
+  px = Math.min(72, Math.floor((avail - (C - 1) * GAP) / (C + 1.1)));
+  margin = Math.round(px * 0.55);
   board.style.gridTemplateColumns = `repeat(${C}, ${px}px)`;
   board.style.gridAutoRows = `${px}px`;
+
+  const holder = document.getElementById("holder");
+  holderW = margin * 2 + C * px + (C - 1) * GAP;
+  holderH = margin * 2 + R * px + (R - 1) * GAP;
+  holder.style.width = holderW + "px";
+  holder.style.height = holderH + "px";
+  holder.style.padding = margin + "px";
+  holder.style.boxSizing = "border-box";
+
+  const dpr = window.devicePixelRatio || 1;
+  overlay.width = holderW * dpr;
+  overlay.height = holderH * dpr;
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  clearOverlay();
+
   for (let r = 1; r <= R; r++) {
     for (let c = 1; c <= C; c++) {
       const b = document.createElement("button");
@@ -110,31 +140,98 @@ function drawBoard() {
 const tileEl = (r, c) =>
   document.querySelector(`.tile[data-r="${r}"][data-c="${c}"]`);
 
-// (r1,c1)→(r2,c2)가 꺾임 2번 이하 경로로 연결되는지 (BFS)
-function connectable(r1, c1, r2, c2) {
-  const H = R + 2, W = C + 2;
-  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-  const best = Array.from({ length: H }, () =>
-    Array.from({ length: W }, () => [4, 4, 4, 4]));
-  const q = [];
-  for (let d = 0; d < 4; d++) q.push([r1, c1, d, -1]); // 시작: 방향 미정(턴 -1)
-  while (q.length) {
-    const [r, c, d, turns] = q.shift();
-    const [dr, dc] = DIRS[d];
-    const nr = r + dr, nc = c + dc;
-    if (nr < 0 || nr >= H || nc < 0 || nc >= W) continue;
-    const nt = turns === -1 ? 0 : turns; // 첫 이동은 턴 0
-    if (nr === r2 && nc === c2) return true;
-    if (grid[nr][nc]) continue; // 다른 타일은 통과 불가
-    if (nt < best[nr][nc][d]) {
-      best[nr][nc][d] = nt;
-      for (let nd = 0; nd < 4; nd++) {
-        const t2 = nd === d ? nt : nt + 1;
-        if (t2 <= 2) q.push([nr, nc, nd, t2]);
-      }
-    }
+// 격자 좌표 → 오버레이 픽셀 중심 (0행/열과 R+1행/C+1열은 테두리 통로)
+function cx(c) {
+  if (c === 0) return margin * 0.45;
+  if (c === C + 1) return holderW - margin * 0.45;
+  return margin + (c - 1) * (px + GAP) + px / 2;
+}
+function cy(r) {
+  if (r === 0) return margin * 0.45;
+  if (r === R + 1) return holderH - margin * 0.45;
+  return margin + (r - 1) * (px + GAP) + px / 2;
+}
+
+const empty = (r, c) => grid[r][c] === null;
+
+// 두 점이 같은 행/열이고 사이가 모두 빈칸인지 (끝점 제외)
+function lineClear(r1, c1, r2, c2) {
+  if (r1 === r2) {
+    const [a, b] = c1 < c2 ? [c1, c2] : [c2, c1];
+    for (let c = a + 1; c < b; c++) if (!empty(r1, c)) return false;
+    return true;
+  }
+  if (c1 === c2) {
+    const [a, b] = r1 < r2 ? [r1, r2] : [r2, r1];
+    for (let r = a + 1; r < b; r++) if (!empty(r, c1)) return false;
+    return true;
   }
   return false;
+}
+
+// 꺾임 2번 이하 경로 탐색 — 꺾이는 지점 목록 반환, 없으면 null
+function findPath(r1, c1, r2, c2) {
+  // 직선
+  if ((r1 === r2 || c1 === c2) && lineClear(r1, c1, r2, c2))
+    return [[r1, c1], [r2, c2]];
+  // 꺾임 1번
+  for (const [mr, mc] of [[r1, c2], [r2, c1]]) {
+    if (empty(mr, mc) && lineClear(r1, c1, mr, mc) &&
+        lineClear(mr, mc, r2, c2))
+      return [[r1, c1], [mr, mc], [r2, c2]];
+  }
+  // 꺾임 2번 — 가로 중간선
+  for (let rr = 0; rr < R + 2; rr++) {
+    if (rr === r1 || rr === r2) continue;
+    if (empty(rr, c1) && empty(rr, c2) &&
+        lineClear(r1, c1, rr, c1) && lineClear(rr, c1, rr, c2) &&
+        lineClear(rr, c2, r2, c2))
+      return [[r1, c1], [rr, c1], [rr, c2], [r2, c2]];
+  }
+  // 꺾임 2번 — 세로 중간선
+  for (let cc = 0; cc < C + 2; cc++) {
+    if (cc === c1 || cc === c2) continue;
+    if (empty(r1, cc) && empty(r2, cc) &&
+        lineClear(r1, c1, r1, cc) && lineClear(r1, cc, r2, cc) &&
+        lineClear(r2, cc, r2, c2))
+      return [[r1, c1], [r1, cc], [r2, cc], [r2, c2]];
+  }
+  return null;
+}
+
+function clearOverlay() {
+  octx.clearRect(0, 0, holderW, holderH);
+}
+
+// 경로 폴리라인 그리기 (ok: 초록 실선 / 오답: 빨강 점선 + ✕)
+function drawPath(points, ok) {
+  clearOverlay();
+  octx.lineWidth = 4;
+  octx.lineJoin = "round";
+  octx.lineCap = "round";
+  octx.strokeStyle = ok ? "#5cb85c" : "#e05c5c";
+  octx.setLineDash(ok ? [] : [8, 6]);
+  octx.beginPath();
+  points.forEach(([r, c], i) => {
+    if (i === 0) octx.moveTo(cx(c), cy(r));
+    else octx.lineTo(cx(c), cy(r));
+  });
+  octx.stroke();
+  octx.setLineDash([]);
+
+  if (!ok) {
+    // 선의 중간 지점에 ✕ 표시
+    const [ra, ca] = points[0], [rb, cb] = points[points.length - 1];
+    const mx = (cx(ca) + cx(cb)) / 2, my = (cy(ra) + cy(rb)) / 2;
+    octx.font = `bold ${Math.floor(px * 0.6)}px sans-serif`;
+    octx.textAlign = "center";
+    octx.textBaseline = "middle";
+    octx.lineWidth = 5;
+    octx.strokeStyle = "#1e1e1e";
+    octx.strokeText("✕", mx, my);
+    octx.fillStyle = "#ff6b6b";
+    octx.fillText("✕", mx, my);
+  }
 }
 
 function findPair() {
@@ -145,7 +242,7 @@ function findPair() {
   for (let i = 0; i < tiles.length; i++)
     for (let j = i + 1; j < tiles.length; j++) {
       const [r1, c1] = tiles[i], [r2, c2] = tiles[j];
-      if (grid[r1][c1] === grid[r2][c2] && connectable(r1, c1, r2, c2))
+      if (grid[r1][c1] === grid[r2][c2] && findPath(r1, c1, r2, c2))
         return [tiles[i], tiles[j]];
     }
   return null;
@@ -180,13 +277,19 @@ function onTap(r, c, el) {
     el.classList.add("sel");
     return;
   }
+
   const [r1, c1] = sel;
   const first = tileEl(r1, c1);
-  if (grid[r1][c1] === grid[r][c] && connectable(r1, c1, r, c)) {
+  const path = grid[r1][c1] === grid[r][c] ? findPath(r1, c1, r, c) : null;
+
+  if (path) {
+    // 정답: 경로를 초록 선으로 보여준 뒤 제거
     busy = true;
+    sel = null;
     first.classList.remove("sel");
     first.classList.add("flash");
     el.classList.add("flash");
+    drawPath(path, true);
     setTimeout(() => {
       grid[r1][c1] = null;
       grid[r][c] = null;
@@ -195,6 +298,7 @@ function onTap(r, c, el) {
         e.classList.add("gone");
         e.textContent = "";
       }
+      clearOverlay();
       remaining--;
       busy = false;
       if (remaining === 0) setStatus("🎉 완성! 다 연결했어요!", "ok");
@@ -202,12 +306,25 @@ function onTap(r, c, el) {
         setStatus(`남은 쌍 ${remaining}개`, "");
         reshuffleIfStuck();
       }
-    }, 250);
-    sel = null;
+    }, 450);
   } else {
+    // 오답: 두 타일을 점선으로 잇고 ✕ 표시
+    busy = true;
+    sel = null;
     first.classList.remove("sel");
-    sel = [r, c];
-    el.classList.add("sel");
+    first.classList.add("bad");
+    el.classList.add("bad");
+    drawPath([[r1, c1], [r, c]], false);
+    const why = grid[r1][c1] === grid[r][c]
+      ? "길이 막혀 있어요!" : "서로 다른 그림이에요!";
+    setStatus(`❌ ${why}`, "bad");
+    setTimeout(() => {
+      first.classList.remove("bad");
+      el.classList.remove("bad");
+      clearOverlay();
+      busy = false;
+      setStatus(`남은 쌍 ${remaining}개`, "");
+    }, 800);
   }
 }
 

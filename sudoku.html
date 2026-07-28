@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>스도쿠</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #board {
+    display: grid;
+    background: var(--line);
+    border: 3px solid var(--line);
+    gap: 1px;
+    border-radius: 4px;
+  }
+  .cell {
+    background: var(--cell);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+  }
+  .cell.given { background: #242424; color: var(--given); }
+  .cell.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .cell.ok  { color: var(--ok); }
+  .cell.bad { color: var(--bad); }
+  .cell.boxT { border-top: 2px solid var(--line); }
+  .cell.boxL { border-left: 2px solid var(--line); }
+  #numpad {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 14px 20px;
+    max-width: 560px;
+  }
+  #numpad button {
+    width: 52px;
+    height: 52px;
+    border: none;
+    border-radius: 10px;
+    background: var(--btn);
+    color: var(--fg);
+    font-size: 22px;
+    font-weight: 700;
+  }
+  #numpad button:active { background: var(--btn-hi); }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>스도쿠</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="4">초급 (4x4)</option>
+    <option value="6">중급 (6x6)</option>
+    <option value="9">고급 (9x9)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="check">정답 확인</button>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><div id="board"></div></div>
+<div id="numpad"></div>
+<div id="status"></div>
+<script>
+"use strict";
+// 난이도: [박스 행수, 박스 열수, 지울 비율]
+const LEVELS = { 4: [2, 2, 0.5], 6: [2, 3, 0.5], 9: [3, 3, 0.55] };
+
+let n, boxR, boxC, solution, puzzle, user, selected;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function okAt(board, r, c, v) {
+  for (let i = 0; i < n; i++)
+    if (board[r][i] === v || board[i][c] === v) return false;
+  const br = r - (r % boxR), bc = c - (c % boxC);
+  for (let i = br; i < br + boxR; i++)
+    for (let j = bc; j < bc + boxC; j++)
+      if (board[i][j] === v) return false;
+  return true;
+}
+
+function makeSolution() {
+  const board = Array.from({ length: n }, () => Array(n).fill(0));
+  function fill(pos) {
+    if (pos === n * n) return true;
+    const r = Math.floor(pos / n), c = pos % n;
+    for (const v of shuffle([...Array(n).keys()].map(x => x + 1))) {
+      if (okAt(board, r, c, v)) {
+        board[r][c] = v;
+        if (fill(pos + 1)) return true;
+        board[r][c] = 0;
+      }
+    }
+    return false;
+  }
+  fill(0);
+  return board;
+}
+
+function countSolutions(board, limit) {
+  const grid = board.map(row => row.slice());
+  let count = 0;
+  function solve(pos) {
+    if (count >= limit) return;
+    if (pos === n * n) { count++; return; }
+    const r = Math.floor(pos / n), c = pos % n;
+    if (grid[r][c]) { solve(pos + 1); return; }
+    for (let v = 1; v <= n; v++) {
+      if (okAt(grid, r, c, v)) {
+        grid[r][c] = v;
+        solve(pos + 1);
+        grid[r][c] = 0;
+      }
+    }
+  }
+  solve(0);
+  return count;
+}
+
+function makePuzzle(ratio) {
+  const p = solution.map(row => row.slice());
+  const cells = shuffle([...Array(n * n).keys()]);
+  const target = Math.floor(n * n * ratio);
+  let removed = 0;
+  for (const idx of cells) {
+    if (removed >= target) break;
+    const r = Math.floor(idx / n), c = idx % n;
+    const saved = p[r][c];
+    p[r][c] = 0;
+    if (countSolutions(p, 2) === 1) removed++;
+    else p[r][c] = saved;
+  }
+  return p;
+}
+
+function newGame() {
+  n = +document.getElementById("level").value;
+  [boxR, boxC] = LEVELS[n];
+  const ratio = LEVELS[n][2];
+  solution = makeSolution();
+  puzzle = makePuzzle(ratio);
+  user = puzzle.map(row => row.map(v => (v ? null : 0)));
+  selected = null;
+  setStatus("빈칸을 누르고 아래 숫자를 입력하세요", "");
+  drawBoard();
+  drawNumpad();
+}
+
+function cellPx() {
+  const avail = Math.min(window.innerWidth, 560) - 40;
+  return Math.min(Math.floor((avail - (n + 1)) / n), { 4: 84, 6: 64, 9: 44 }[n]);
+}
+
+function drawBoard() {
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const px = cellPx();
+  board.style.gridTemplateColumns = `repeat(${n}, ${px}px)`;
+  board.style.gridAutoRows = `${px}px`;
+  const fontPx = Math.floor(px * 0.55);
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const div = document.createElement("div");
+      div.className = "cell";
+      div.style.fontSize = fontPx + "px";
+      if (r % boxR === 0 && r > 0) div.classList.add("boxT");
+      if (c % boxC === 0 && c > 0) div.classList.add("boxL");
+      if (puzzle[r][c]) {
+        div.classList.add("given");
+        div.textContent = puzzle[r][c];
+      } else {
+        div.dataset.r = r;
+        div.dataset.c = c;
+        if (user[r][c]) div.textContent = user[r][c];
+        div.addEventListener("click", () => select(r, c, div));
+      }
+      board.appendChild(div);
+    }
+  }
+}
+
+function select(r, c, div) {
+  document.querySelectorAll(".cell.sel").forEach(e => e.classList.remove("sel"));
+  selected = [r, c];
+  div.classList.add("sel");
+}
+
+function drawNumpad() {
+  const pad = document.getElementById("numpad");
+  pad.innerHTML = "";
+  for (let v = 1; v <= n; v++) {
+    const b = document.createElement("button");
+    b.textContent = v;
+    b.addEventListener("click", () => input(v));
+    pad.appendChild(b);
+  }
+  const del = document.createElement("button");
+  del.textContent = "⌫";
+  del.addEventListener("click", () => input(0));
+  pad.appendChild(del);
+}
+
+function input(v) {
+  if (!selected) return;
+  const [r, c] = selected;
+  user[r][c] = v;
+  const div = document.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  div.textContent = v || "";
+  div.classList.remove("ok", "bad");
+}
+
+function checkAnswer() {
+  let wrong = 0, empty = 0;
+  document.querySelectorAll(".cell[data-r]").forEach(div => {
+    const r = +div.dataset.r, c = +div.dataset.c;
+    div.classList.remove("ok", "bad");
+    if (!user[r][c]) { empty++; return; }
+    if (user[r][c] === solution[r][c]) div.classList.add("ok");
+    else { div.classList.add("bad"); wrong++; }
+  });
+  if (!wrong && !empty) setStatus("🎉 완성! 모두 정답입니다!", "ok");
+  else if (!wrong) setStatus(`지금까지 모두 정답! 남은 칸 ${empty}개`, "ok");
+  else setStatus(`틀린 칸 ${wrong}개, 빈 칸 ${empty}개`, "bad");
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("check").addEventListener("click", checkAnswer);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

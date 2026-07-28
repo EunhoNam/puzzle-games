@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>미로 찾기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #canvas { display: block; touch-action: none; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>미로 찾기</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="8">초급 (8x8)</option>
+    <option value="12">중급 (12x12)</option>
+    <option value="16">고급 (16x16)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><canvas id="canvas"></canvas></div>
+<div class="dpad">
+  <button class="up">▲</button>
+  <button class="left">◀</button>
+  <button class="down">▼</button>
+  <button class="right">▶</button>
+</div>
+<div id="status"></div>
+<script>
+"use strict";
+const BG = "#1e1e1e", WALL = "#888888", PLAYER = "#4a9eff",
+      TRAIL = "#31465f", GOAL = "#ffd54a", START = "#2e5d3a";
+const MARGIN = 8;
+const DIRS = { N: [-1, 0, "S"], S: [1, 0, "N"], E: [0, 1, "W"], W: [0, -1, "E"] };
+const KEYS = { ArrowUp: "N", ArrowDown: "S", ArrowLeft: "W", ArrowRight: "E",
+               w: "N", s: "S", a: "W", d: "E", W: "N", S: "S", A: "W", D: "E" };
+
+let n, walls, px, pos, steps, done, trail;
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function makeMaze() {
+  walls = Array.from({ length: n }, () =>
+    Array.from({ length: n }, () => new Set(["N", "S", "E", "W"])));
+  const visited = Array.from({ length: n }, () => Array(n).fill(false));
+  visited[0][0] = true;
+  const stack = [[0, 0]];
+  while (stack.length) {
+    const [r, c] = stack[stack.length - 1];
+    const nbrs = [];
+    for (const [d, [dr, dc, op]] of Object.entries(DIRS)) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < n && nc >= 0 && nc < n && !visited[nr][nc])
+        nbrs.push([d, nr, nc, op]);
+    }
+    if (!nbrs.length) { stack.pop(); continue; }
+    const [d, nr, nc, op] = nbrs[Math.floor(Math.random() * nbrs.length)];
+    walls[r][c].delete(d);
+    walls[nr][nc].delete(op);
+    visited[nr][nc] = true;
+    stack.push([nr, nc]);
+  }
+}
+
+function newGame() {
+  n = +document.getElementById("level").value;
+  makeMaze();
+  const avail = Math.min(window.innerWidth, 560) - 24 - MARGIN * 2;
+  px = Math.min({ 8: 56, 12: 42, 16: 34 }[n], Math.floor(avail / n));
+  pos = [0, 0];
+  steps = 0;
+  done = false;
+  trail = [];
+
+  const size = MARGIN * 2 + n * px;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  canvas.style.width = size + "px";
+  canvas.style.height = size + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  setStatus("방향 버튼이나 스와이프로 별까지 가세요!", "");
+  redraw();
+}
+
+const center = (r, c) => [MARGIN + c * px + px / 2, MARGIN + r * px + px / 2];
+
+function redraw() {
+  const size = MARGIN * 2 + n * px;
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, size, size);
+
+  // 출발 칸
+  ctx.fillStyle = START;
+  ctx.fillRect(MARGIN + 3, MARGIN + 3, px - 6, px - 6);
+
+  // 지나온 길
+  ctx.fillStyle = TRAIL;
+  for (const [r, c] of trail) {
+    const [x, y] = center(r, c);
+    ctx.beginPath();
+    ctx.arc(x, y, px * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 벽
+  ctx.strokeStyle = WALL;
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const x0 = MARGIN + c * px, y0 = MARGIN + r * px;
+      const x1 = x0 + px, y1 = y0 + px;
+      const ws = walls[r][c];
+      if (ws.has("N")) { ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); }
+      if (ws.has("S")) { ctx.moveTo(x0, y1); ctx.lineTo(x1, y1); }
+      if (ws.has("W")) { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
+      if (ws.has("E")) { ctx.moveTo(x1, y0); ctx.lineTo(x1, y1); }
+    }
+  }
+  ctx.stroke();
+
+  // 도착 별
+  const [gx, gy] = center(n - 1, n - 1);
+  ctx.fillStyle = GOAL;
+  ctx.font = `bold ${Math.floor(px * 0.55)}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("★", gx, gy);
+
+  // 플레이어
+  const [x, y] = center(pos[0], pos[1]);
+  ctx.fillStyle = PLAYER;
+  ctx.beginPath();
+  ctx.arc(x, y, px * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function move(d) {
+  if (done || !d) return;
+  const [r, c] = pos;
+  if (walls[r][c].has(d)) return;
+  const [dr, dc] = DIRS[d];
+  trail.push([r, c]);
+  pos = [r + dr, c + dc];
+  steps++;
+  redraw();
+  if (pos[0] === n - 1 && pos[1] === n - 1) {
+    done = true;
+    setStatus(`🎉 도착! ${steps}걸음 만에 성공했어요!`, "ok");
+  } else {
+    setStatus(`${steps}걸음`, "");
+  }
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+// 키보드
+document.addEventListener("keydown", (e) => {
+  const d = KEYS[e.key];
+  if (d) { e.preventDefault(); move(d); }
+});
+
+// 방향 패드
+document.querySelector(".dpad .up").addEventListener("click", () => move("N"));
+document.querySelector(".dpad .down").addEventListener("click", () => move("S"));
+document.querySelector(".dpad .left").addEventListener("click", () => move("W"));
+document.querySelector(".dpad .right").addEventListener("click", () => move("E"));
+
+// 스와이프
+let touchStart = null;
+canvas.addEventListener("touchstart", (e) => {
+  touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+canvas.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  move(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "E" : "W")
+                                   : (dy > 0 ? "S" : "N"));
+});
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

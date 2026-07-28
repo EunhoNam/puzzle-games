@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>소코반</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #canvas { display: block; touch-action: none; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>소코반</h1>
+</header>
+<div class="controls">
+  <label>레벨</label>
+  <select id="level"></select>
+  <span class="spacer"></span>
+  <button class="btn" id="undo">무르기</button>
+  <button class="btn" id="restart">다시 시작</button>
+</div>
+<div class="board-wrap"><canvas id="canvas"></canvas></div>
+<div class="dpad">
+  <button class="up">▲</button>
+  <button class="left">◀</button>
+  <button class="down">▼</button>
+  <button class="right">▶</button>
+</div>
+<div id="status"></div>
+<script>
+"use strict";
+const BG = "#1e1e1e", FLOOR = "#262626", WALL = "#4a4a4a", TARGET = "#5cb85c",
+      BOX = "#d98e3f", BOX_EDGE = "#a86a2c",
+      BOX_ON = "#7dbb5e", BOX_ON_EDGE = "#54924a", PLAYER = "#4a9eff";
+const MARGIN = 8;
+
+// # 벽  @ 플레이어  $ 상자  . 목표  * 목표 위 상자  + 목표 위 플레이어
+const LEVELS = [
+  ["#####",
+   "#@$.#",
+   "#####"],
+
+  ["######",
+   "#    #",
+   "#@$ .#",
+   "# $ .#",
+   "#    #",
+   "######"],
+
+  ["#######",
+   "#     #",
+   "# @$  #",
+   "#   $ #",
+   "#  .. #",
+   "#     #",
+   "#######"],
+
+  ["########",
+   "#  ..  #",
+   "#  $$  #",
+   "#      #",
+   "#  @   #",
+   "########"],
+
+  ["#######",
+   "#     #",
+   "# @   #",
+   "# $$  #",
+   "# .#. #",
+   "#     #",
+   "#######"],
+
+  ["########",
+   "#      #",
+   "# .$@  #",
+   "#  #$  #",
+   "# .    #",
+   "#      #",
+   "########"],
+
+  ["########",
+   "#   .  #",
+   "# $ $  #",
+   "# .@$. #",
+   "#      #",
+   "########"],
+
+  ["########",
+   "#      #",
+   "# $  . #",
+   "# @$   #",
+   "#   #. #",
+   "#      #",
+   "########"],
+];
+
+const KEYS = { ArrowUp: [-1, 0], ArrowDown: [1, 0],
+               ArrowLeft: [0, -1], ArrowRight: [0, 1],
+               w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1],
+               W: [-1, 0], S: [1, 0], A: [0, -1], D: [0, 1] };
+
+let idx, W, H, wallSet, targetSet, boxSet, player, history, done, pending, cell;
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+const key = (r, c) => r * 100 + c;
+
+function loadLevel(i) {
+  if (pending) { clearTimeout(pending); pending = null; }
+  idx = i;
+  const grid = LEVELS[i];
+  H = grid.length;
+  W = Math.max(...grid.map(row => row.length));
+  wallSet = new Set(); targetSet = new Set(); boxSet = new Set();
+  grid.forEach((row, r) => {
+    [...row].forEach((ch, c) => {
+      if (ch === "#") wallSet.add(key(r, c));
+      if (".*+".includes(ch)) targetSet.add(key(r, c));
+      if ("$*".includes(ch)) boxSet.add(key(r, c));
+      if ("@+".includes(ch)) player = [r, c];
+    });
+  });
+  history = [];
+  done = false;
+  document.getElementById("level").value = i;
+
+  const avail = Math.min(window.innerWidth, 560) - 24 - MARGIN * 2;
+  cell = Math.min(52, Math.floor(avail / W));
+  const w = MARGIN * 2 + W * cell, h = MARGIN * 2 + H * cell;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  redraw();
+  updateStatus();
+}
+
+function redraw() {
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, MARGIN * 2 + W * cell, MARGIN * 2 + H * cell);
+  for (let r = 0; r < H; r++) {
+    for (let c = 0; c < W; c++) {
+      const x = MARGIN + c * cell, y = MARGIN + r * cell;
+      const isWall = wallSet.has(key(r, c));
+      ctx.fillStyle = isWall ? WALL : FLOOR;
+      ctx.fillRect(x, y, cell, cell);
+      ctx.strokeStyle = isWall ? "#555" : "#333";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
+      if (targetSet.has(key(r, c)) && !boxSet.has(key(r, c))) {
+        ctx.fillStyle = TARGET;
+        ctx.beginPath();
+        ctx.arc(x + cell / 2, y + cell / 2, cell * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  for (const k of boxSet) {
+    const r = Math.floor(k / 100), c = k % 100;
+    const x = MARGIN + c * cell + 7, y = MARGIN + r * cell + 7;
+    const on = targetSet.has(k);
+    ctx.fillStyle = on ? BOX_ON : BOX;
+    ctx.strokeStyle = on ? BOX_ON_EDGE : BOX_EDGE;
+    ctx.lineWidth = 3;
+    ctx.fillRect(x, y, cell - 14, cell - 14);
+    ctx.strokeRect(x, y, cell - 14, cell - 14);
+  }
+  const [pr, pc] = player;
+  ctx.fillStyle = PLAYER;
+  ctx.beginPath();
+  ctx.arc(MARGIN + pc * cell + cell / 2, MARGIN + pr * cell + cell / 2,
+          cell / 2 - 9, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function move([dr, dc]) {
+  if (done) return;
+  const [r, c] = player;
+  const np = [r + dr, c + dc];
+  const npk = key(np[0], np[1]);
+  if (wallSet.has(npk)) return;
+  let newBoxes = boxSet;
+  if (boxSet.has(npk)) {
+    const nbk = key(np[0] + dr, np[1] + dc);
+    if (wallSet.has(nbk) || boxSet.has(nbk)) return;
+    newBoxes = new Set(boxSet);
+    newBoxes.delete(npk);
+    newBoxes.add(nbk);
+  }
+  history.push([player, new Set(boxSet)]);
+  player = np;
+  boxSet = newBoxes;
+  redraw();
+
+  if ([...boxSet].every(k => targetSet.has(k))) {
+    done = true;
+    if (idx + 1 < LEVELS.length) {
+      setStatus("🎉 레벨 클리어! 다음 레벨로 갑니다", "ok");
+      pending = setTimeout(() => loadLevel(idx + 1), 1200);
+    } else {
+      setStatus("🎉 모든 레벨을 깼어요! 대단해요!", "ok");
+    }
+  } else {
+    updateStatus();
+  }
+}
+
+function undo() {
+  if (!history.length || done) return;
+  [player, boxSet] = history.pop();
+  redraw();
+  updateStatus();
+}
+
+function updateStatus() {
+  setStatus(`레벨 ${idx + 1}/${LEVELS.length} · 이동 ${history.length}회`, "");
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+// 레벨 선택
+const sel = document.getElementById("level");
+LEVELS.forEach((_, i) => {
+  const o = document.createElement("option");
+  o.value = i;
+  o.textContent = `레벨 ${i + 1}`;
+  sel.appendChild(o);
+});
+sel.addEventListener("change", () => loadLevel(+sel.value));
+
+document.addEventListener("keydown", (e) => {
+  const d = KEYS[e.key];
+  if (d) { e.preventDefault(); move(d); }
+});
+document.querySelector(".dpad .up").addEventListener("click", () => move([-1, 0]));
+document.querySelector(".dpad .down").addEventListener("click", () => move([1, 0]));
+document.querySelector(".dpad .left").addEventListener("click", () => move([0, -1]));
+document.querySelector(".dpad .right").addEventListener("click", () => move([0, 1]));
+
+let touchStart = null;
+canvas.addEventListener("touchstart", (e) => {
+  touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+canvas.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return;
+  move(Math.abs(dx) > Math.abs(dy) ? [0, dx > 0 ? 1 : -1]
+                                   : [dy > 0 ? 1 : -1, 0]);
+});
+
+document.getElementById("undo").addEventListener("click", undo);
+document.getElementById("restart").addEventListener("click", () => loadLevel(idx));
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+loadLevel(0);
+</script>
+</body>
+</html>

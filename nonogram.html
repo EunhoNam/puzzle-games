@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>노노그램</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #canvas { display: block; }
+  .modes {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 14px 4px;
+  }
+  .modes button {
+    border: none;
+    border-radius: 10px;
+    background: var(--btn);
+    color: var(--fg);
+    font-size: 16px;
+    font-weight: 700;
+    padding: 10px 22px;
+  }
+  .modes button.active { background: var(--accent); color: #10233a; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>노노그램</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="5">초급 (5x5)</option>
+    <option value="8">중급 (8x8)</option>
+    <option value="10">고급 (10x10)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><canvas id="canvas"></canvas></div>
+<div class="modes">
+  <button id="modeFill" class="active">🖌 색칠</button>
+  <button id="modeX">✕ 표시</button>
+</div>
+<div id="status"></div>
+<script>
+"use strict";
+const CELL_BG = "#2b2b2b", FILL = "#4a9eff", DONE_FILL = "#5cb85c",
+      CLUE_FG = "#9ecbff", CLUE_OK = "#5cb85c", XMARK = "#777777",
+      LINE = "#555555", BG = "#1e1e1e";
+
+let n, sol, grid, rowClues, colClues, done;
+let cell, leftW, topH, mode = 1; // 1 색칠 / 2 X
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+function lineClues(line) {
+  const clues = [];
+  let run = 0;
+  for (const v of line) {
+    if (v) run++;
+    else if (run) { clues.push(run); run = 0; }
+  }
+  if (run) clues.push(run);
+  return clues.length ? clues : [0];
+}
+
+function makeSolution(fillP = 0.55) {
+  for (;;) {
+    const g = Array.from({ length: n }, () =>
+      Array.from({ length: n }, () => (Math.random() < fillP ? 1 : 0)));
+    const rowsOk = g.every(row => row.some(v => v));
+    const colsOk = g[0].every((_, c) => g.some(row => row[c]));
+    if (rowsOk && colsOk) return g;
+  }
+}
+
+function newGame() {
+  n = +document.getElementById("level").value;
+  sol = makeSolution();
+  rowClues = sol.map(lineClues);
+  colClues = sol[0].map((_, c) => lineClues(sol.map(row => row[c])));
+  grid = Array.from({ length: n }, () => Array(n).fill(0));
+  done = false;
+
+  const clueF = { 5: 14, 8: 13, 10: 12 }[n];
+  leftW = 14 + Math.max(...rowClues.map(rc => rc.length)) * (clueF + 8);
+  topH = 14 + Math.max(...colClues.map(cc => cc.length)) * (clueF + 8);
+  const avail = Math.min(window.innerWidth, 560) - 24;
+  cell = Math.min({ 5: 52, 8: 42, 10: 36 }[n], Math.floor((avail - leftW) / n));
+
+  const w = leftW + n * cell + 8, h = topH + n * cell + 8;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  setStatus("🖌 색칠 또는 ✕ 표시 모드로 칸을 누르세요", "");
+  redraw();
+}
+
+const filledRow = r => grid[r].map(v => (v === 1 ? 1 : 0));
+const filledCol = c => grid.map(row => (row[c] === 1 ? 1 : 0));
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+function redraw() {
+  const px = cell, L = leftW, T = topH;
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const fillColor = done ? DONE_FILL : FILL;
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const x = L + c * px, y = T + r * px;
+      const v = grid[r][c];
+      ctx.fillStyle = v === 1 ? fillColor : CELL_BG;
+      ctx.fillRect(x, y, px, px);
+      ctx.strokeStyle = LINE;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, px - 1, px - 1);
+      if (v === 2 && !done) {
+        ctx.fillStyle = XMARK;
+        ctx.font = `bold ${Math.floor(px * 0.4)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("✕", x + px / 2, y + px / 2);
+      }
+    }
+  }
+
+  // 굵은 구분선
+  ctx.strokeStyle = LINE;
+  if (n > 5) {
+    const step = n === 8 ? 4 : 5;
+    ctx.lineWidth = 3;
+    for (let i = 0; i <= n; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(L + i * px, T); ctx.lineTo(L + i * px, T + n * px);
+      ctx.moveTo(L, T + i * px); ctx.lineTo(L + n * px, T + i * px);
+      ctx.stroke();
+    }
+  }
+  ctx.lineWidth = 3;
+  ctx.strokeRect(L, T, n * px, n * px);
+
+  // 힌트 숫자
+  const clueF = { 5: 14, 8: 13, 10: 12 }[n];
+  ctx.font = `bold ${clueF}px sans-serif`;
+  for (let r = 0; r < n; r++) {
+    const ok = same(lineClues(filledRow(r)), rowClues[r]);
+    ctx.fillStyle = ok ? CLUE_OK : CLUE_FG;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(rowClues[r].join(" "), L - 8, T + r * px + px / 2);
+  }
+  for (let c = 0; c < n; c++) {
+    const ok = same(lineClues(filledCol(c)), colClues[c]);
+    ctx.fillStyle = ok ? CLUE_OK : CLUE_FG;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    const cc = colClues[c];
+    cc.forEach((v, i) => {
+      ctx.fillText(v, L + c * px + px / 2,
+                   T - 6 - (cc.length - 1 - i) * (clueF + 4));
+    });
+  }
+}
+
+function checkWin() {
+  for (let r = 0; r < n; r++)
+    if (!same(lineClues(filledRow(r)), rowClues[r])) return false;
+  for (let c = 0; c < n; c++)
+    if (!same(lineClues(filledCol(c)), colClues[c])) return false;
+  return true;
+}
+
+canvas.addEventListener("click", (e) => {
+  if (done) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left, y = e.clientY - rect.top;
+  const c = Math.floor((x - leftW) / cell), r = Math.floor((y - topH) / cell);
+  if (r < 0 || r >= n || c < 0 || c >= n) return;
+  grid[r][c] = grid[r][c] === mode ? 0 : mode;
+  if (checkWin()) {
+    done = true;
+    setStatus("🎉 완성! 그림을 다 찾았어요!", "ok");
+  }
+  redraw();
+});
+
+function setMode(m) {
+  mode = m;
+  document.getElementById("modeFill").classList.toggle("active", m === 1);
+  document.getElementById("modeX").classList.toggle("active", m === 2);
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("modeFill").addEventListener("click", () => setMode(1));
+document.getElementById("modeX").addEventListener("click", () => setMode(2));
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

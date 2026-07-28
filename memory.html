@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>카드 짝맞추기</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #board { display: grid; gap: 8px; }
+  .card {
+    border: none;
+    border-radius: 12px;
+    background: #3a5068;
+    color: #9ecbff;
+    font-weight: 700;
+    padding: 0;
+    transition: transform 0.15s;
+  }
+  .card:active { transform: scale(0.95); }
+  .card.open { background: #242424; }
+  .card.matched { background: #24402a; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>카드 짝맞추기</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="6">초급 (6쌍)</option>
+    <option value="8">중급 (8쌍)</option>
+    <option value="15">고급 (15쌍)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><div id="board"></div></div>
+<div id="status"></div>
+<script>
+"use strict";
+// 난이도: [행, 열]
+const LEVELS = { 6: [3, 4], 8: [4, 4], 15: [5, 6] };
+const SYMBOLS = [
+  ["★", "#ffd54a"], ["♥", "#ff6b6b"], ["♣", "#5cb85c"], ["♦", "#4a9eff"],
+  ["♪", "#c58aff"], ["☀", "#ffa94d"], ["☂", "#6bd5ff"], ["✿", "#ff8fc7"],
+  ["☘", "#7ed67e"], ["⚓", "#9fb6ff"], ["☕", "#d2a679"], ["♛", "#7fdbca"],
+  ["✈", "#a0c8ff"], ["☎", "#ff9f7e"], ["⚽", "#e0e0e0"],
+];
+
+let cards, state, first, lock, tries, matched, pairs, pending;
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function newGame() {
+  if (pending) { clearTimeout(pending); pending = null; }
+  pairs = +document.getElementById("level").value;
+  const [rows, cols] = LEVELS[pairs];
+  const deck = shuffle(shuffle(SYMBOLS.slice()).slice(0, pairs).flatMap(s => [s, s]));
+
+  first = null; lock = false; tries = 0; matched = 0;
+  cards = deck;
+  state = deck.map(() => "hidden");
+
+  const board = document.getElementById("board");
+  board.innerHTML = "";
+  const avail = Math.min(window.innerWidth, 560) - 28;
+  const px = Math.min({ 6: 100, 8: 92, 15: 80 }[pairs],
+                      Math.floor((avail - (cols - 1) * 8) / cols));
+  board.style.gridTemplateColumns = `repeat(${cols}, ${px}px)`;
+  board.style.gridAutoRows = `${px}px`;
+
+  deck.forEach((_, i) => {
+    const b = document.createElement("button");
+    b.className = "card";
+    b.textContent = "?";
+    b.style.fontSize = Math.floor(px * 0.38) + "px";
+    b.addEventListener("click", () => onClick(i, b));
+    board.appendChild(b);
+  });
+  updateStatus();
+}
+
+function reveal(i, btn) {
+  const [sym, color] = cards[i];
+  state[i] = "open";
+  btn.textContent = sym;
+  btn.style.color = color;
+  btn.classList.add("open");
+}
+
+function hide(i) {
+  const btn = document.getElementById("board").children[i];
+  state[i] = "hidden";
+  btn.textContent = "?";
+  btn.style.color = "";
+  btn.classList.remove("open");
+}
+
+function onClick(i, btn) {
+  if (lock || state[i] !== "hidden") return;
+  reveal(i, btn);
+  if (first === null) { first = i; return; }
+
+  const a = first, b = i;
+  first = null;
+  tries++;
+  if (cards[a][0] === cards[b][0]) {
+    for (const p of [a, b]) {
+      state[p] = "matched";
+      document.getElementById("board").children[p].classList.add("matched");
+    }
+    matched++;
+    if (matched === pairs)
+      setStatus(`🎉 완성! ${tries}번 만에 다 맞췄어요!`, "ok");
+    else updateStatus();
+  } else {
+    lock = true;
+    updateStatus();
+    pending = setTimeout(() => {
+      hide(a); hide(b);
+      lock = false;
+      pending = null;
+    }, 800);
+  }
+}
+
+function updateStatus() {
+  setStatus(`맞춘 쌍 ${matched}/${pairs} · 시도 ${tries}회`, "");
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

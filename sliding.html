@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>슬라이딩 퍼즐</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  #board { display: grid; gap: 6px; touch-action: none; }
+  .tile {
+    border: none;
+    border-radius: 12px;
+    background: #3a5068;
+    color: var(--fg);
+    font-weight: 700;
+    padding: 0;
+  }
+  .tile:active { background: #48628c; }
+  .tile.blank { background: transparent; pointer-events: none; }
+  .tile.good { color: #7ed67e; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>슬라이딩 퍼즐</h1>
+</header>
+<div class="controls">
+  <label>난이도</label>
+  <select id="level">
+    <option value="3">초급 (3x3)</option>
+    <option value="4">중급 (4x4)</option>
+    <option value="5">고급 (5x5)</option>
+  </select>
+  <span class="spacer"></span>
+  <button class="btn" id="new">새 게임</button>
+</div>
+<div class="board-wrap"><div id="board"></div></div>
+<div id="status"></div>
+<script>
+"use strict";
+const SHUFFLE = { 3: 100, 4: 250, 5: 500 };
+
+let n, board, blank, moves, done;
+
+function shuffled(steps) {
+  const b = Array.from({ length: n }, (_, r) =>
+    Array.from({ length: n }, (_, c) => r * n + c + 1));
+  b[n - 1][n - 1] = 0;
+  let br = n - 1, bc = n - 1, prev = null;
+  for (let i = 0; i < steps; i++) {
+    const moves = [];
+    for (const [dr, dc] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      const r = br + dr, c = bc + dc;
+      if (r >= 0 && r < n && c >= 0 && c < n &&
+          !(prev && prev[0] === r && prev[1] === c))
+        moves.push([r, c]);
+    }
+    const [r, c] = moves[Math.floor(Math.random() * moves.length)];
+    b[br][bc] = b[r][c];
+    b[r][c] = 0;
+    prev = [br, bc];
+    br = r; bc = c;
+  }
+  return [b, [br, bc]];
+}
+
+function isSolved(b) {
+  const flat = b.flat();
+  for (let i = 0; i < n * n - 1; i++)
+    if (flat[i] !== i + 1) return false;
+  return flat[n * n - 1] === 0;
+}
+
+function newGame() {
+  n = +document.getElementById("level").value;
+  do {
+    [board, blank] = shuffled(SHUFFLE[n]);
+  } while (isSolved(board));
+  moves = 0;
+  done = false;
+
+  const el = document.getElementById("board");
+  el.innerHTML = "";
+  const avail = Math.min(window.innerWidth, 560) - 28;
+  const px = Math.min({ 3: 110, 4: 92, 5: 78 }[n],
+                      Math.floor((avail - (n - 1) * 6) / n));
+  el.style.gridTemplateColumns = `repeat(${n}, ${px}px)`;
+  el.style.gridAutoRows = `${px}px`;
+
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const b = document.createElement("button");
+      b.className = "tile";
+      b.style.fontSize = Math.floor(px * 0.36) + "px";
+      b.addEventListener("click", () => tryMove(r, c));
+      el.appendChild(b);
+    }
+  }
+  render();
+  updateStatus();
+}
+
+function render() {
+  const el = document.getElementById("board");
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      const btn = el.children[r * n + c];
+      const v = board[r][c];
+      btn.textContent = v || "";
+      btn.classList.toggle("blank", v === 0);
+      btn.classList.toggle("good", v !== 0 && v === r * n + c + 1);
+    }
+  }
+}
+
+function tryMove(r, c) {
+  if (done) return;
+  const [br, bc] = blank;
+  if (Math.abs(r - br) + Math.abs(c - bc) !== 1) return;
+  board[br][bc] = board[r][c];
+  board[r][c] = 0;
+  blank = [r, c];
+  moves++;
+  render();
+  if (isSolved(board)) {
+    done = true;
+    setStatus(`🎉 완성! ${moves}번 만에 성공했어요!`, "ok");
+  } else {
+    updateStatus();
+  }
+}
+
+// 화살표 키·스와이프: 그 방향으로 미끄러질 조각을 민다
+function slide(dr, dc) {
+  const r = blank[0] + dr, c = blank[1] + dc;
+  if (r >= 0 && r < n && c >= 0 && c < n) tryMove(r, c);
+}
+
+document.addEventListener("keydown", (e) => {
+  const map = { ArrowLeft: [0, 1], ArrowRight: [0, -1],
+                ArrowUp: [1, 0], ArrowDown: [-1, 0] };
+  const d = map[e.key];
+  if (d) { e.preventDefault(); slide(d[0], d[1]); }
+});
+
+let touchStart = null;
+const boardEl = document.getElementById("board");
+boardEl.addEventListener("touchstart", (e) => {
+  touchStart = [e.touches[0].clientX, e.touches[0].clientY];
+}, { passive: true });
+boardEl.addEventListener("touchend", (e) => {
+  if (!touchStart) return;
+  const dx = e.changedTouches[0].clientX - touchStart[0];
+  const dy = e.changedTouches[0].clientY - touchStart[1];
+  touchStart = null;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 30) return;
+  // 스와이프 방향으로 조각이 움직이려면 빈칸은 그 반대쪽에 있어야 한다
+  if (Math.abs(dx) > Math.abs(dy)) slide(0, dx > 0 ? -1 : 1);
+  else slide(dy > 0 ? -1 : 1, 0);
+});
+
+function updateStatus() {
+  setStatus(`이동 ${moves}회`, "");
+}
+
+function setStatus(text, cls) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = cls;
+}
+
+document.getElementById("new").addEventListener("click", newGame);
+document.getElementById("level").addEventListener("change", newGame);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+newGame();
+</script>
+</body>
+</html>

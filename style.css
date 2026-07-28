@@ -1,0 +1,116 @@
+/* 퍼즐 게임 공통 다크 테마 */
+:root {
+  --bg: #1e1e1e;
+  --cell: #2b2b2b;
+  --fg: #e0e0e0;
+  --accent: #4a9eff;
+  --ok: #5cb85c;
+  --bad: #e05c5c;
+  --given: #9ecbff;
+  --line: #555555;
+  --btn: #3a3a3a;
+  --btn-hi: #4a4a4a;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, "Apple SD Gothic Neo", "맑은 고딕", "Malgun Gothic", sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+header {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 8px;
+}
+header .back {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 22px;
+  line-height: 1;
+  padding: 6px 10px 6px 0;
+}
+header h1 { font-size: 20px; font-weight: 700; flex: 1; }
+.controls {
+  width: 100%;
+  max-width: 560px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 8px;
+}
+select, .btn {
+  background: var(--btn);
+  color: var(--fg);
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: inherit;
+  padding: 9px 14px;
+}
+select {
+  background: var(--cell);
+  font-weight: 400;
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23e0e0e0'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.btn:active { background: var(--btn-hi); }
+.btn.primary { background: var(--accent); color: #10233a; }
+.spacer { flex: 1; }
+#status {
+  min-height: 24px;
+  font-size: 16px;
+  padding: 8px 14px 14px;
+  text-align: center;
+}
+#status.ok { color: var(--ok); }
+#status.bad { color: var(--bad); }
+.board-wrap {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  padding: 6px 10px;
+  overflow-x: auto;
+}
+/* 방향 패드 (미로·소코반) */
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 64px);
+  grid-template-rows: repeat(2, 56px);
+  gap: 6px;
+  margin: 10px auto 16px;
+}
+.dpad button {
+  background: var(--btn);
+  color: var(--fg);
+  border: none;
+  border-radius: 10px;
+  font-size: 24px;
+}
+.dpad button:active { background: var(--btn-hi); }
+.dpad .up    { grid-column: 2; grid-row: 1; }
+.dpad .left  { grid-column: 1; grid-row: 2; }
+.dpad .down  { grid-column: 2; grid-row: 2; }
+.dpad .right { grid-column: 3; grid-row: 2; }

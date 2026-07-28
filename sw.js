@@ -1,9 +1,10 @@
-const CACHE = "puzzle-games-v4";
+const CACHE = "puzzle-games-v5";
 const FILES = [
   "./",
   "./index.html",
   "./style.css",
   "./audio.js",
+  "./help.js",
   "./manifest.json",
   "./sudoku.html",
   "./nonogram.html",
@@ -19,6 +20,7 @@ const FILES = [
   "./breakout.html",
   "./tetris.html",
   "./store.html",
+  "./farm.html",
   "./icon-180.png",
   "./icon-192.png",
   "./icon-512.png",

@@ -51,7 +51,20 @@
   <button id="modeX">✕ 표시</button>
 </div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "노노그램",
+  lines: [
+    "🔢 줄 앞의 숫자는 그 줄에서 연속으로 색칠되는 칸 수예요.",
+    "예: '2 1'이면 2칸 연속 색칠, 한 칸 이상 띄고, 1칸 색칠!",
+    "🖌 색칠 모드에서 칸을 누르면 색이 칠해져요.",
+    "✕ 표시 모드는 '여긴 절대 아님!' 메모용이에요.",
+    "💚 줄의 조건을 만족하면 숫자가 초록색으로 변해요.",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const CELL_BG = "#2b2b2b", FILL = "#4a9eff", DONE_FILL = "#5cb85c",

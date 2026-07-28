@@ -37,7 +37,19 @@
   <button class="right">▶</button>
 </div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "미로 찾기",
+  lines: [
+    "🔵 파란 공을 움직여 ⭐ 별까지 가면 성공!",
+    "👆 미로를 손가락으로 밀거나(스와이프) 아래 방향 버튼을 눌러요.",
+    "⌨️ 컴퓨터에서는 화살표 키나 WASD로 움직여요.",
+    "👣 지나온 길에 점이 남으니 길을 잃지 않아요.",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const BG = "#1e1e1e", WALL = "#888888", PLAYER = "#4a9eff",

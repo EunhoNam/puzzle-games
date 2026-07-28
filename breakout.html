@@ -38,7 +38,20 @@
 </div>
 <div class="board-wrap"><canvas id="canvas"></canvas></div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "벽돌깨기",
+  lines: [
+    "🧱 공을 튕겨서 위쪽 벽돌을 모두 부수면 다음 단계!",
+    "👆 화면을 좌우로 드래그하면 받침대가 따라와요.",
+    "🚀 화면을 톡 치면(탭) 공이 발사돼요.",
+    "🎯 받침대의 끝쪽으로 받으면 공이 비스듬히 튕겨요.",
+    "❤️ 공을 놓치면 목숨이 하나 줄어요. 3개를 다 쓰면 게임 오버!",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const BRICK_ROWS = 5, BRICK_COLS = 8;

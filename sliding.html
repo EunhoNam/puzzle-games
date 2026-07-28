@@ -42,7 +42,19 @@
 </div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "슬라이딩 퍼즐",
+  lines: [
+    "🔀 조각을 빈칸으로 밀어서 1부터 차례대로 맞춰요.",
+    "👆 빈칸 옆의 조각을 누르면 미끄러져 들어가요.",
+    "💚 제자리를 찾은 숫자는 초록색으로 변해요.",
+    "🏆 적은 이동으로 완성할수록 대단한 거예요!",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const SHUFFLE = { 3: 100, 4: 250, 5: 500 };

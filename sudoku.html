@@ -71,7 +71,19 @@
 <div class="board-wrap"><div id="board"></div></div>
 <div id="numpad"></div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "스도쿠",
+  lines: [
+    "🔢 가로줄·세로줄·굵은 상자 안에 같은 숫자가 겹치면 안 돼요.",
+    "👆 빈칸을 누르고 아래 숫자 버튼으로 입력해요. ⌫로 지워요.",
+    "✅ '정답 확인'을 누르면 맞은 칸은 초록색, 틀린 칸은 빨간색이 돼요.",
+    "🎯 난이도를 바꾸면 판이 커져요 (4x4 → 6x6 → 9x9).",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 // 난이도: [박스 행수, 박스 열수, 지울 비율]

@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>콩알 농장</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  body { user-select: none; }
+  #startOverlay {
+    position: fixed; inset: 0; background: rgba(20,20,20,0.96); z-index: 50;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 14px; padding: 20px;
+  }
+  #startOverlay h2 { font-size: 26px; }
+  #startOverlay .sub { color: #9a9a9a; font-size: 14px; margin-bottom: 8px; }
+  .diffBtn {
+    width: min(320px, 86vw); border: none; border-radius: 16px;
+    padding: 16px; font-family: inherit; color: #fff;
+    text-align: left; font-size: 15px;
+  }
+  .diffBtn b { font-size: 19px; display: block; margin-bottom: 4px; }
+  .diffBtn small { opacity: 0.85; font-weight: 400; }
+  .diffBtn.easy { background: #2e7d32; }
+  .diffBtn.hard { background: #b3541e; }
+  .diffBtn.resume { background: #2f5db3; }
+
+  /* 하늘/들판 배경 장면 */
+  #sky {
+    position: relative; width: 100%; max-width: 560px; height: 64px;
+    background: linear-gradient(#1d3252, #274a30);
+    border-radius: 14px 14px 0 0; overflow: hidden;
+  }
+  #sky .sun { position: absolute; top: 8px; right: 16px; font-size: 26px; }
+  #sky .deco { position: absolute; bottom: 4px; font-size: 20px; }
+
+  #hud {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    width: 100%; max-width: 560px; padding: 8px 0 4px; font-size: 14px;
+  }
+  #hud span { background: var(--cell); border-radius: 8px; padding: 6px 10px; }
+  #hud b { color: #ffd54a; }
+
+  /* 밭 */
+  #field {
+    width: 100%; max-width: 560px;
+    background: #21301f; border-radius: 0 0 14px 14px;
+    padding: 10px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .plot {
+    aspect-ratio: 1; border: none; border-radius: 12px;
+    background: #3d2f1e; font-size: 30px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    font-family: inherit; color: #cbb389;
+  }
+  .plot:active { filter: brightness(1.2); }
+  .plot.ripe { background: #4a3a1c; box-shadow: 0 0 0 2px #ffd54a inset; }
+  .plot.ripe { animation: wiggle 1.2s infinite; }
+  @keyframes wiggle { 0%,100% { transform: rotate(0); } 30% { transform: rotate(3deg); } 60% { transform: rotate(-3deg); } }
+  .plot .timer {
+    position: absolute; bottom: 3px; left: 0; right: 0;
+    font-size: 10.5px; color: #cfcfcf;
+  }
+  .plot .bug { position: absolute; top: 2px; right: 4px; font-size: 17px;
+               animation: wiggle 0.7s infinite; }
+  .plot .drop { position: absolute; top: 2px; left: 4px; font-size: 13px; }
+  .plot.buy { background: #2b2b2b; font-size: 13px; color: #9a9a9a; }
+  .float {
+    position: fixed; font-size: 15px; font-weight: 800; color: #ffd54a;
+    animation: rise2 1s forwards; pointer-events: none; z-index: 30;
+  }
+  @keyframes rise2 { to { transform: translateY(-44px); opacity: 0; } }
+
+  section { width: 100%; max-width: 560px; padding: 4px 0; }
+  section h3 { font-size: 15px; color: #9a9a9a; padding: 6px 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card {
+    background: var(--cell); border-radius: 12px; padding: 10px; font-size: 13px;
+  }
+  .card .top { display: flex; align-items: center; gap: 6px; }
+  .card .em { font-size: 26px; }
+  .card .nm { font-weight: 700; font-size: 14px; }
+  .card .info { color: #9a9a9a; padding: 4px 0; }
+  .card button {
+    width: 100%; border: none; border-radius: 8px; background: #2f5db3;
+    color: #fff; font-family: inherit; font-weight: 700; font-size: 13px;
+    padding: 8px 4px;
+  }
+  .card button:active { filter: brightness(1.2); }
+  .card button:disabled { background: #3a3a3a; color: #777; }
+
+  /* 씨앗 고르기 팝업 */
+  #seedOverlay {
+    position: fixed; inset: 0; z-index: 60; background: rgba(15,15,15,0.8);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  #seedOverlay.show { display: flex; }
+  #seedBox {
+    background: #2b2b2b; border-radius: 18px 18px 0 0;
+    width: 100%; max-width: 560px; padding: 16px 14px 26px;
+    max-height: 70vh; overflow-y: auto;
+  }
+  #seedBox h3 { padding-bottom: 10px; color: #e0e0e0; }
+  .seedRow {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    background: #333; border: none; border-radius: 12px;
+    padding: 10px 12px; margin-bottom: 8px;
+    font-family: inherit; color: var(--fg); font-size: 14px; text-align: left;
+  }
+  .seedRow:disabled { opacity: 0.5; }
+  .seedRow .em { font-size: 26px; }
+  .seedRow .grow { flex: 1; }
+  .seedRow small { color: #9a9a9a; display: block; }
+  #msg {
+    min-height: 20px; font-size: 13.5px; color: #9ecbff;
+    text-align: center; padding: 6px 0 20px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="index.html">←</a>
+  <h1>콩알 농장</h1>
+</header>
+<div class="controls">
+  <span id="diffLabel" style="color:#9a9a9a;font-size:14px"></span>
+  <span class="spacer"></span>
+  <button class="btn" id="reset">처음부터</button>
+</div>
+<div class="board-wrap"><div style="width:100%;max-width:560px">
+  <div id="sky">
+    <div class="sun">☀️</div>
+    <div class="deco" id="deco">🦋</div>
+  </div>
+  <div id="field"></div>
+</div></div>
+<div class="board-wrap"><div id="hud">
+  <span>💰 <b id="money">0</b>원</span>
+  <span>💧 <span id="can">5</span>/5</span>
+  <span>🧺 총수확 <span id="harv">0</span></span>
+</div></div>
+<div class="board-wrap"><section>
+  <h3>🐮 동물 우리</h3>
+  <div class="grid2" id="barn"></div>
+</section></div>
+<div id="msg"></div>
+
+<div id="seedOverlay"><div id="seedBox">
+  <h3>🌱 무엇을 심을까요?</h3>
+  <div id="seedList"></div>
+</div></div>
+
+<div id="startOverlay">
+  <h2>🌾 콩알 농장</h2>
+  <div class="sub">씨앗을 심고 물을 주고 수확해요! 자리를 비워도 작물이 자라요.</div>
+  <div id="startBtns"></div>
+</div>
+
+<script>
+window.HELP = {
+  title: "콩알 농장",
+  lines: [
+    "🟫 빈 밭을 누르면 씨앗을 심을 수 있어요.",
+    "⏰ 작물마다 자라는 시간이 달라요. 앱을 꺼도 계속 자라요!",
+    "💧 자라는 작물을 누르면 물을 줘서 더 빨리 자라요 (물뿌리개는 천천히 다시 차요).",
+    "✨ 반짝이는 작물을 누르면 수확해서 바로 팔려요.",
+    "🐔 동물을 사면 알아서 달걀·우유를 만들어요. 눌러서 모아 파세요.",
+    "🐛 (고급) 벌레가 붙으면 성장이 멈춰요! 눌러서 쫓아내세요.",
+    "💾 자동 저장돼요 — 다음에 열면 이어하기!",
+  ],
+};
+</script>
+<script src="audio.js"></script>
+<script src="help.js"></script>
+<script>
+"use strict";
+const fmt = (n) => Math.floor(n).toLocaleString("ko-KR");
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+};
+
+// 작물: 씨앗값, 판매값, 성장시간(초), 해금비용
+const CROPS = [
+  { e: "🥕", n: "당근", seed: 100, sell: 190, t: 30, unlock: 0 },
+  { e: "🥔", n: "감자", seed: 200, sell: 400, t: 75, unlock: 0 },
+  { e: "🍓", n: "딸기", seed: 400, sell: 850, t: 150, unlock: 1000 },
+  { e: "🌽", n: "옥수수", seed: 800, sell: 1750, t: 300, unlock: 3000 },
+  { e: "🍉", n: "수박", seed: 1500, sell: 3450, t: 600, unlock: 8000 },
+  { e: "🎃", n: "호박", seed: 2500, sell: 5900, t: 900, unlock: 20000 },
+];
+const ANIMALS = [
+  { e: "🐔", n: "닭", cost: 3000, prod: "🥚", pn: "달걀", value: 250, t: 90, cap: 3, max: 3 },
+  { e: "🐄", n: "소", cost: 12000, prod: "🥛", pn: "우유", value: 900, t: 240, cap: 2, max: 2 },
+];
+const MAX_PLOTS = 12;
+const CAN_MAX = 5, CAN_REGEN = 40; // 물뿌리개: 40초에 1칸 회복
+
+const DIFFS = {
+  easy: { label: "🌱 초급", start: 1200, sellMul: 1, timeMul: 1,
+          unlockMul: 1, bugs: false },
+  hard: { label: "🔥 고급", start: 900, sellMul: 0.85, timeMul: 1.35,
+          unlockMul: 1.5, bugs: true },
+};
+
+let S = null, cfg = null, running = false;
+let saveTimer = 0, bugTimer = 0;
+
+const saveKey = () => "farm-save-" + S.diff;
+const plotCost = () =>
+  Math.round(500 * Math.pow(2, S.plots.length - 4) *
+             (S.diff === "hard" ? 1.5 : 1) / 100) * 100;
+const growTime = (i) => CROPS[i].t * cfg.timeMul;
+const sellOf = (i) => Math.round(CROPS[i].sell * cfg.sellMul / 10) * 10;
+
+function defaultState(diff) {
+  return {
+    diff, money: DIFFS[diff].start,
+    // plot: {crop:번호|null, at:심은시각, dur:성장시간(ms), watered, bug}
+    plots: Array.from({ length: 4 }, () => ({ crop: null })),
+    unlocked: CROPS.map(c => c.unlock === 0),
+    animals: ANIMALS.map(() => ({ count: 0, lastAt: 0, stored: 0 })),
+    can: CAN_MAX, canAt: Date.now(),
+    harvested: 0, totalRev: 0, mile: 0, ts: Date.now(),
+  };
+}
+
+// ---------- 저장 ----------
+function save() {
+  if (!S) return;
+  S.ts = Date.now();
+  store.set(saveKey(), JSON.stringify(S));
+}
+function load(diff) {
+  const raw = store.get("farm-save-" + diff);
+  if (!raw) return null;
+  try {
+    const s = JSON.parse(raw);
+    return s && s.diff === diff ? s : null;
+  } catch (e) { return null; }
+}
+
+// ---------- 시작 ----------
+function buildStart() {
+  const wrap = document.getElementById("startBtns");
+  wrap.innerHTML = "";
+  for (const diff of ["easy", "hard"]) {
+    const saved = load(diff);
+    if (saved) {
+      const b = document.createElement("button");
+      b.className = "diffBtn resume";
+      b.innerHTML = `<b>${DIFFS[diff].label} 이어하기</b>` +
+        `<small>💰 ${fmt(saved.money)}원 · 🧺 ${saved.harvested}개 수확</small>`;
+      b.addEventListener("click", () => begin(diff, saved));
+      wrap.appendChild(b);
+    }
+    const b2 = document.createElement("button");
+    b2.className = "diffBtn " + diff;
+    b2.innerHTML = diff === "easy"
+      ? `<b>🌱 초급 — 새로 시작</b><small>천천히 배우는 농장 생활</small>`
+      : `<b>🔥 고급 — 새로 시작</b><small>벌레 퇴치 · 값비싼 해금 · 느린 성장</small>`;
+    b2.addEventListener("click", () => begin(diff, null));
+    wrap.appendChild(b2);
+  }
+}
+
+function begin(diff, saved) {
+  cfg = DIFFS[diff];
+  S = saved || defaultState(diff);
+  document.getElementById("startOverlay").style.display = "none";
+  document.getElementById("diffLabel").textContent = cfg.label;
+  if (saved) offlineReport();
+  buildBarn();
+  render();
+  running = true;
+  save();
+  GameAudio.play("ok");
+}
+
+// 자리 비운 동안: 작물은 시각 기반이라 자동 반영, 동물 생산만 정산해서 안내
+function offlineReport() {
+  const away = (Date.now() - S.ts) / 1000;
+  if (away < 60) return;
+  const ripe = S.plots.filter(p =>
+    p.crop !== null && Date.now() - p.at >= p.dur).length;
+  if (ripe > 0)
+    flashMsg(`💤 자리 비운 동안 작물 ${ripe}개가 다 자랐어요!`);
+}
+
+// ---------- 밭 ----------
+function plotState(p) {
+  if (p.crop === null) return "empty";
+  const el = Date.now() - p.at;
+  return el >= p.dur ? "ripe" : "growing";
+}
+
+function onPlot(idx) {
+  const p = S.plots[idx];
+  const st = plotState(p);
+  if (st === "empty") { openSeed(idx); return; }
+  if (p.bug) {
+    // 벌레 쫓기 — 멈췄던 시간만큼 보정
+    p.at += Date.now() - p.bugAt;
+    p.bug = false;
+    GameAudio.play("ok");
+    flashMsg("🐛 벌레를 쫓아냈어요!");
+    render(); save();
+    return;
+  }
+  if (st === "ripe") {
+    const gain = sellOf(p.crop);
+    S.money += gain;
+    S.harvested++;
+    S.totalRev += gain;
+    floatAt(document.getElementById("plot" + idx), `+${fmt(gain)}원`);
+    GameAudio.play("match");
+    p.crop = null;
+    checkMile();
+    render(); save();
+    return;
+  }
+  // 자라는 중 → 물 주기 (작물당 1번)
+  if (st === "growing") {
+    if (p.watered) { flashMsg("이미 물을 줬어요! 💧"); return; }
+    regenCan();
+    if (S.can < 1) { flashMsg("물뿌리개가 비었어요… 조금 기다려요 💧"); GameAudio.play("bad"); return; }
+    S.can--;
+    p.watered = true;
+    p.dur *= 0.7; // 30% 빨리 자람
+    GameAudio.play("jump");
+    flashMsg("💧 물을 줬어요! 더 빨리 자라요");
+    render(); save();
+  }
+}
+
+function openSeed(idx) {
+  const list = document.getElementById("seedList");
+  list.innerHTML = "";
+  CROPS.forEach((c, i) => {
+    const unlocked = S.unlocked[i];
+    const row = document.createElement("button");
+    row.className = "seedRow";
+    const uCost = Math.round(c.unlock * cfg.unlockMul);
+    if (unlocked) {
+      row.innerHTML = `<span class="em">${c.e}</span><span class="grow">` +
+        `<b>${c.n}</b> — 씨앗 ${fmt(c.seed)}원` +
+        `<small>${Math.round(growTime(i))}초 후 ${fmt(sellOf(i))}원에 판매</small></span>`;
+      row.disabled = S.money < c.seed;
+      row.addEventListener("click", () => {
+        S.money -= c.seed;
+        S.plots[idx] = { crop: i, at: Date.now(),
+                         dur: growTime(i) * 1000, watered: false, bug: false };
+        GameAudio.play("merge");
+        closeSeed();
+        render(); save();
+      });
+    } else {
+      row.innerHTML = `<span class="em">🔒</span><span class="grow">` +
+        `<b>${c.n} ${c.e}</b>` +
+        `<small>해금하기 — ${fmt(uCost)}원</small></span>`;
+      row.disabled = S.money < uCost;
+      row.addEventListener("click", () => {
+        S.money -= uCost;
+        S.unlocked[i] = true;
+        GameAudio.play("win");
+        flashMsg(`🎉 ${c.n} 재배 시작!`);
+        openSeed(idx);
+        render(); save();
+      });
+    }
+    list.appendChild(row);
+  });
+  document.getElementById("seedOverlay").classList.add("show");
+}
+const closeSeed = () =>
+  document.getElementById("seedOverlay").classList.remove("show");
+document.getElementById("seedOverlay").addEventListener("click", (e) => {
+  if (e.target.id === "seedOverlay") closeSeed();
+});
+
+function buyPlot() {
+  const cost = plotCost();
+  if (S.money < cost) { flashMsg("돈이 부족해요! 😅"); GameAudio.play("bad"); return; }
+  S.money -= cost;
+  S.plots.push({ crop: null });
+  GameAudio.play("win");
+  flashMsg("🎉 밭이 넓어졌어요!");
+  render(); save();
+}
+
+// ---------- 동물 ----------
+function buildBarn() {
+  const el = document.getElementById("barn");
+  el.innerHTML = "";
+  ANIMALS.forEach((a, i) => {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.id = "a" + i;
+    card.innerHTML =
+      `<div class="top"><span class="em">${a.e}</span>` +
+      `<div><div class="nm">${a.n} <span class="cnt"></span></div>` +
+      `<div class="info">${a.t}초마다 ${a.prod} ${a.pn} (${fmt(a.value)}원)</div></div></div>` +
+      `<div class="info stored"></div>` +
+      `<button class="collect"></button>` +
+      `<div style="height:6px"></div>` +
+      `<button class="buyA"></button>`;
+    el.appendChild(card);
+    card.querySelector(".collect").addEventListener("click", () => collect(i));
+    card.querySelector(".buyA").addEventListener("click", () => buyAnimal(i));
+  });
+}
+
+function buyAnimal(i) {
+  const a = ANIMALS[i], st = S.animals[i];
+  if (st.count >= a.max) return;
+  if (S.money < a.cost) { flashMsg("돈이 부족해요! 😅"); GameAudio.play("bad"); return; }
+  S.money -= a.cost;
+  if (st.count === 0) st.lastAt = Date.now();
+  st.count++;
+  GameAudio.play("win");
+  flashMsg(`${a.e} ${a.n}이(가) 농장에 왔어요!`);
+  render(); save();
+}
+
+function produce() {
+  ANIMALS.forEach((a, i) => {
+    const st = S.animals[i];
+    if (st.count === 0) return;
+    const n = Math.floor((Date.now() - st.lastAt) / (a.t * 1000));
+    if (n > 0) {
+      st.stored = Math.min(a.cap * st.count, st.stored + n * st.count);
+      st.lastAt += n * a.t * 1000;
+    }
+  });
+}
+
+function collect(i) {
+  const a = ANIMALS[i], st = S.animals[i];
+  if (st.stored <= 0) return;
+  const gain = st.stored * a.value;
+  S.money += gain;
+  S.totalRev += gain;
+  floatAt(document.getElementById("a" + i), `+${fmt(gain)}원`);
+  st.stored = 0;
+  GameAudio.play("match");
+  checkMile();
+  render(); save();
+}
+
+// ---------- 물뿌리개 ----------
+function regenCan() {
+  const n = Math.floor((Date.now() - S.canAt) / (CAN_REGEN * 1000));
+  if (n > 0) {
+    S.can = Math.min(CAN_MAX, S.can + n);
+    S.canAt += n * CAN_REGEN * 1000;
+  }
+  if (S.can >= CAN_MAX) S.canAt = Date.now();
+}
+
+// ---------- 마일스톤 ----------
+const MILES = [10000, 50000, 200000, 1000000];
+function checkMile() {
+  if (S.mile < MILES.length && S.totalRev >= MILES[S.mile]) {
+    flashMsg(`🏆 총 수입 ${fmt(MILES[S.mile])}원 달성! 대단해요!`);
+    GameAudio.play("win");
+    S.mile++;
+  }
+}
+
+// ---------- 루프 ----------
+setInterval(() => {
+  if (!running) return;
+  regenCan();
+  produce();
+  // 고급: 벌레 발생
+  if (cfg.bugs) {
+    bugTimer += 0.5;
+    if (bugTimer >= 20) {
+      bugTimer = 0;
+      const growing = S.plots
+        .map((p, i) => ({ p, i }))
+        .filter(x => x.p.crop !== null && !x.p.bug &&
+                     plotState(x.p) === "growing");
+      if (growing.length && Math.random() < 0.5) {
+        const t = growing[Math.floor(Math.random() * growing.length)];
+        t.p.bug = true;
+        t.p.bugAt = Date.now();
+        GameAudio.play("bad");
+        flashMsg("🐛 벌레가 나타났어요! 눌러서 쫓아내세요!");
+      }
+    }
+  }
+  render();
+  saveTimer += 0.5;
+  if (saveTimer >= 5) { saveTimer = 0; save(); }
+}, 500);
+
+// ---------- 렌더 ----------
+function render() {
+  document.getElementById("money").textContent = fmt(S.money);
+  document.getElementById("can").textContent = S.can;
+  document.getElementById("harv").textContent = S.harvested;
+
+  const field = document.getElementById("field");
+  const need = S.plots.length + (S.plots.length < MAX_PLOTS ? 1 : 0);
+  while (field.children.length > need) field.lastChild.remove();
+  while (field.children.length < need) {
+    const b = document.createElement("button");
+    b.className = "plot";
+    const idx = field.children.length;
+    b.id = "plot" + idx;
+    field.appendChild(b);
+  }
+
+  S.plots.forEach((p, i) => {
+    const el = field.children[i];
+    el.className = "plot";
+    el.onclick = () => onPlot(i);
+    const st = plotState(p);
+    if (st === "empty") {
+      el.innerHTML = "➕";
+      el.style.fontSize = "20px";
+    } else {
+      el.style.fontSize = "30px";
+      const c = CROPS[p.crop];
+      const prog = Math.min(1, (Date.now() - p.at) / p.dur);
+      let icon = prog < 0.45 ? "🌱" : prog < 0.95 ? "🌿" : c.e;
+      let extra = "";
+      if (p.bug) {
+        // 벌레가 있으면 성장 멈춤 표시
+        extra += `<span class="bug">🐛</span>`;
+      }
+      if (p.watered) extra += `<span class="drop">💧</span>`;
+      if (st === "ripe" && !p.bug) {
+        el.classList.add("ripe");
+        el.innerHTML = c.e + extra;
+      } else {
+        const remain = p.bug
+          ? "멈춤!"
+          : Math.max(0, Math.ceil((p.dur - (Date.now() - p.at)) / 1000)) + "초";
+        el.innerHTML = icon + extra + `<span class="timer">${remain}</span>`;
+      }
+    }
+  });
+
+  // 밭 사기 칸
+  if (S.plots.length < MAX_PLOTS) {
+    const buy = field.children[S.plots.length];
+    buy.className = "plot buy";
+    buy.innerHTML = `🚜 밭 사기<br>${fmt(plotCost())}원`;
+    buy.onclick = buyPlot;
+  }
+
+  // 동물
+  ANIMALS.forEach((a, i) => {
+    const card = document.getElementById("a" + i);
+    if (!card) return;
+    const st = S.animals[i];
+    card.querySelector(".cnt").textContent =
+      st.count > 0 ? `x${st.count}` : "";
+    card.querySelector(".stored").textContent =
+      st.count === 0 ? "아직 없어요"
+        : `${a.prod} ${st.stored}개 모임`;
+    const col = card.querySelector(".collect");
+    col.textContent = st.stored > 0
+      ? `${a.prod} 모아서 팔기 (+${fmt(st.stored * a.value)}원)` : `${a.prod} 기다리는 중…`;
+    col.disabled = st.stored <= 0;
+    const buy = card.querySelector(".buyA");
+    if (st.count >= a.max) {
+      buy.textContent = "우리가 가득 찼어요 ⭐";
+      buy.disabled = true;
+    } else {
+      buy.textContent = `${a.e} 데려오기 (${fmt(a.cost)}원)`;
+      buy.disabled = S.money < a.cost;
+    }
+  });
+}
+
+function floatAt(el, text) {
+  const r = el.getBoundingClientRect();
+  const f = document.createElement("div");
+  f.className = "float";
+  f.textContent = text;
+  f.style.left = r.left + r.width / 2 - 20 + "px";
+  f.style.top = r.top + "px";
+  document.body.appendChild(f);
+  setTimeout(() => f.remove(), 1100);
+}
+
+let msgTimer;
+function flashMsg(t) {
+  document.getElementById("msg").textContent = t;
+  clearTimeout(msgTimer);
+  msgTimer = setTimeout(() => {
+    document.getElementById("msg").textContent = "";
+  }, 4000);
+}
+
+document.getElementById("reset").addEventListener("click", () => {
+  if (!S) return;
+  if (!confirm("정말 처음부터 다시 시작할까요? 저장된 농장이 사라져요!")) return;
+  store.del(saveKey());
+  running = false;
+  S = null;
+  buildStart();
+  document.getElementById("startOverlay").style.display = "flex";
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) save();
+});
+window.addEventListener("pagehide", save);
+
+// 나비 왔다갔다
+setInterval(() => {
+  const d = document.getElementById("deco");
+  d.style.transition = "left 6s ease-in-out";
+  d.style.left = (10 + Math.random() * 80) + "%";
+}, 6000);
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+GameAudio.setBgm("puzzle");
+buildStart();
+</script>
+</body>
+</html>

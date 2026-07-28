@@ -45,7 +45,19 @@
 <div id="progress"></div>
 <div class="board-wrap"><div id="board"></div></div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "틀린 그림 찾기",
+  lines: [
+    "🔍 다 같아 보이지만 딱 하나만 다른 그림이 숨어 있어요!",
+    "👆 다른 그림을 찾아서 누르면 다음 라운드로 넘어가요.",
+    "😢 틀리면 칸이 흔들려요. 다시 잘 찾아보세요.",
+    "⏱️ 10라운드를 다 깨면 걸린 시간이 나와요. 기록에 도전!",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const ROUNDS = 10;

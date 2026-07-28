@@ -54,7 +54,20 @@
 </div>
 <div class="board-wrap"><div id="holder"><canvas id="overlay"></canvas><div id="board"></div></div></div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "사천성",
+  lines: [
+    "🐾 같은 그림 두 개를 차례로 눌러 없애요.",
+    "📏 두 그림을 잇는 길이 최대 2번만 꺾여야 연결돼요.",
+    "🚧 다른 그림이 길을 막고 있으면 연결할 수 없어요. 판 바깥으로 돌아갈 수는 있어요!",
+    "💚 연결되면 초록 선이 보이고, ❌ 안 되면 빨간 선에 ✕가 떠요.",
+    "💡 막히면 '힌트'를 눌러보세요. 연결 가능한 쌍이 없으면 자동으로 섞여요.",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 // 난이도: [행, 열]

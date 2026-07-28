@@ -34,7 +34,19 @@
   <button class="right">▶</button>
 </div>
 <div id="status"></div>
+<script>
+window.HELP = {
+  title: "소코반",
+  lines: [
+    "📦 상자를 밀어서 초록 점 위에 모두 올리면 성공!",
+    "👆 스와이프나 방향 버튼으로 파란 공을 움직여요.",
+    "⚠️ 상자는 밀 수만 있고 당길 수 없어요. 구석에 밀면 못 꺼내요!",
+    "↩️ 실수했으면 '무르기', 꼬였으면 '다시 시작'을 눌러요.",
+  ],
+};
+</script>
 <script src="audio.js"></script>
+<script src="help.js"></script>
 <script>
 "use strict";
 const BG = "#1e1e1e", FLOOR = "#262626", WALL = "#4a4a4a", TARGET = "#5cb85c",
